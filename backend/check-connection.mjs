@@ -9,7 +9,7 @@ const uri = process.env.MONGODB_URI;
 const client = new MongoClient(uri);
 
 // Select the database containing our collections; this does not insert data.
-const database = client.db("hcdd411_commerce");
+const database = client.db("hcdd411_triptroop");
 
 // connect() returns a Promise; .then() runs after the connection succeeds.
 client.connect()

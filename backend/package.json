@@ -1,16 +1,11 @@
 {
-  "name": "hcdd411-mongodb-commerce-reference",
+  "name": "hcdd411-mongodb-triptroop-reference",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nodemon server.mjs",
-    "check": "node check-connection.mjs",
-    "product": "node client-create-product.mjs",
-    "price": "node client-update-product.mjs",
-    "review": "node client-create-review.mjs",
-    "delete": "node client-delete-review.mjs",
-    "get": "node client-get.mjs"
+  "dev": "node --watch server.mjs",
+  "check": "node check-connection.mjs"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
