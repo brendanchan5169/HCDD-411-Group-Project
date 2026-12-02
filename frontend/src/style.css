@@ -1,0 +1,136 @@
+/* Give the application a comfortable width and a quiet background. */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f2f5f8;
+  color: #17283a;
+  font-family: Arial, sans-serif;
+  line-height: 1.5;
+}
+
+/* Give the product list a comfortable width. */
+main {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+}
+
+main > h1 {
+  grid-column: 1 / -1;
+  margin: 0 0 0.25rem;
+  color: #17365d;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+section {
+  min-width: 0;
+  padding: 1.5rem;
+  border: 1px solid #d8e1eb;
+  border-radius: 0.75rem;
+  background: #ffffff;
+}
+
+h2 {
+  margin: 0 0 1rem;
+  color: #17365d;
+  font-size: 1.25rem;
+}
+
+button {
+  font: inherit;
+}
+
+button {
+  padding: 0.7rem 1rem;
+  border: 1px solid #1e4d82;
+  border-radius: 0.4rem;
+  background: #1e4d82;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #153b66;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Keep keyboard focus easy to see on the button. */
+button:focus-visible {
+  outline: 3px solid #cc7300;
+  outline-offset: 2px;
+}
+
+/* Give each product its own row. */
+section > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+section > ul > li {
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border: 1px solid #dce5ee;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.product-list > li > h3 {
+  margin: 1rem 0 0.5rem;
+  color: #17365d;
+  font-size: 1rem;
+}
+
+.product-list > li > .reviews-list {
+  padding: 0;
+  list-style: none;
+}
+
+.product-list > li > .reviews-list > li {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid #dce5ee;
+  border-radius: 0.4rem;
+  background: #ffffff;
+}
+
+.reviews-list p {
+  margin: 0;
+}
+
+.reviews-list p + p {
+  margin-top: 0.35rem;
+}
+
+[role="alert"] {
+  color: #9b1c1c;
+}
+
+/* Reduce spacing and heading size on a narrow screen. */
+@media (max-width: 700px) {
+  main {
+    gap: 1rem;
+    padding: 1.5rem 1rem 3rem;
+  }
+
+  main > h1 {
+    font-size: 1.7rem;
+  }
+
+  section {
+    padding: 1.25rem;
+  }
+}

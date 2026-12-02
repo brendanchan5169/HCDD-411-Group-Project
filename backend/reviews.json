@@ -1,0 +1,22 @@
+{
+  "reviews": [
+    {
+      "_id": 1,
+      "productId": 1,
+      "rating": 5,
+      "text": "Comfortable keys and easy setup."
+    },
+    {
+      "_id": 2,
+      "productId": 1,
+      "rating": 4,
+      "text": "Works well for everyday typing."
+    },
+    {
+      "_id": 3,
+      "productId": 2,
+      "rating": 5,
+      "text": "Easy to use and moves smoothly."
+    }
+  ]
+}

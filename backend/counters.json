@@ -1,0 +1,10 @@
+[
+  {
+    "_id": "products",
+    "nextProductId": 6
+  },
+  {
+    "_id": "reviews",
+    "nextReviewId": 4
+  }
+]

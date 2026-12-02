@@ -1,0 +1,31 @@
+{
+  "name": "hcdd411-mongodb-commerce-reference",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon server.mjs",
+    "check": "node check-connection.mjs",
+    "product": "node client-create-product.mjs",
+    "price": "node client-update-product.mjs",
+    "review": "node client-create-review.mjs",
+    "delete": "node client-delete-review.mjs",
+    "get": "node client-get.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.1.0",
+    "mongodb": "7.7.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
+  },
+  "description": "MongoDB continuation of the L04 product and review Express project.",
+  "main": "index.js",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}
