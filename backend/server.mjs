@@ -2,10 +2,10 @@
 import "dotenv/config";
 
 // Import Express to create the HTTP server and register its routes.
-import express from "express";
+import express, { request, response } from "express";
 
 // Import the official driver so this server can communicate with MongoDB.
-import { MongoClient } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 // const uri = process.env.MONGODB_URI;
 
 // // Create one MongoDB client for this Express server to reuse.
@@ -27,6 +27,13 @@ await client.connect();
 
 const PORT = process.env.PORT || 3001;
 
+// CRUD functions
+async function createTrip(trip) {}
+
+async function updateTrip(id, changes) {}
+
+async function deleteTrip(id) {}
+
 // GET all trips
 app.get("/api/trips", async (request, response) => {
   try {
@@ -44,6 +51,211 @@ app.get("/api/trips", async (request, response) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Trip Troop server running on port ${PORT}`);
+// GET one trip
+app.get("/api/trips/:id", async (request, response) => {
+    const id = request.params.id;
+
+    if (!ObjectId.isValid(id)) {
+      response.status(400)
+      response.json({ error: "Trip id must be a valid ID."});
+      return;
+    }
+
+    database.collection("trips").findOne({ _id: new ObjectId(id) })
+    .then((trip) => {
+      if (!trip) {
+        response.status(400)
+        response.json({ error: "Trip not found."});
+        return;
+      }
+
+      response.status(200);
+      response.json(trip);
+    })
+  .catch((error) => {
+      console.error("Could not read trip in Atlas:", error.message);
+      response.status(500);
+      response.json({ error: "Internal Server Error" });
+    });
 });
+
+// POST one trip
+app.post("api/trips", (request, response) => {
+  const input = request.body || {};
+
+  if (typeof input.name !== "string" || !input.name.trim()) {
+    response.status(400);
+    response.json({ error: "Name must be nonblank text." });
+    return;
+  }
+
+  if (typeof input.destination !== "string" || !input.destination.trim()) {
+    response.status(400);
+    response.json({ error: "Destination must be nonblank text." });
+    return;
+  }
+
+  if (typeof input.startDate !== "string" || !input.startDate.trim()) {
+    response.status(400);
+    response.json({ error: "Start date must be nonblank text." });
+    return;
+  }
+
+  if (typeof input.endDate !== "string" || !input.endDate.trim()) {
+    response.status(400);
+    response.json({ error: "End date must be nonblank text." });
+    return;
+  }
+
+  if (!Number.isInteger(input.budget) || input.budget < 0) {
+    response.status(400);
+    response.json({ error: "Budget must be non-negative integer." });
+    return;
+  }
+
+  const trip = {
+    name: input.name,
+    destination: input.destination,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    budget: input.budget,
+  };
+
+  createTrip(trip)
+    .then((createdTrip) => {
+      response.status(201);
+      response.json(createdTrip);
+    })
+    .catch((error) => {
+      console.error("Could not create trip in Atlas:", error.message);
+      response.status(500);
+      response.json({ error: "Internal Server Error"} );
+    });
+});
+
+// PUT a trip
+app.put("/api/trips/:id", (request, response) => {
+  const id = request.params.id;
+
+  if (!ObjectId.isValid(id)) {
+    response.status(400);
+    response.json({ error: "Trip id must be a valid ID."});
+    return;
+  }
+
+  const changes = request.body || {};
+  
+  if (typeof input.name !== "string" || !input.name.trim()) {
+    response.status(400);
+    response.json({ error: "Name must be nonblank text." });
+    return;
+  }
+
+  if (typeof input.destination !== "string" || !input.destination.trim()) {
+    response.status(400);
+    response.json({ error: "Destination must be nonblank text." });
+    return;
+  }
+
+  if (typeof input.startDate !== "string" || !input.startDate.trim()) {
+    response.status(400);
+    response.json({ error: "Start date must be nonblank text." });
+    return;
+  }
+
+  if (typeof input.endDate !== "string" || !input.endDate.trim()) {
+    response.status(400);
+    response.json({ error: "End date must be nonblank text." });
+    return;
+  }
+
+  if (!Number.isInteger(input.budget) || input.budget < 0) {
+    response.status(400);
+    response.json({ error: "Budget must be non-negative integer." });
+    return;
+  }
+
+  updateTrip(new ObjectId(id), changes)
+    .then((updatedTrip) => {
+      if (!updatedTrip) {
+        response.status(400);
+        response.json({ error: "Trip not found." });
+        return;
+      }
+
+      response.status(200);
+      response.json(updatedTrip);
+    })
+    .catch((error) => {
+      console.log("Could not update trip in Atlas:", error.message);
+      response.status(500);
+      response.json({ error: "Internal Server Error" });
+    });
+})
+
+app.delete("/api/trips/:id", (request, response) => {
+  const id = request.params.id;
+  
+  if (!ObjectId.isValid(id)) {
+    response.status(400);
+    response.json({ error: "Trip id must be a valid ID." });
+    return;
+  }
+
+  deleteTrip(new ObjectId(id))
+    .then((deletedTrip) => {
+      if (!deletedTrip) {
+        response.status(400);
+        response.json({ error: "Trip not found." });
+        return;
+      }
+
+      response.status(200);
+      response.end();
+    })
+    .catch((error) => {
+      console.log("Could not delete trip from Atlas:", error.message);
+      response.status(500);
+      response.json({ error: "Internal Server Error" });
+    });
+})
+
+// Keep this fallback after the supported routes.
+app.use((request, response) => {
+  // 404 means no route matched the HTTP method and URL path.
+  response.status(404);
+  response.json({ error: "Route not found." });
+});
+
+// Express uses four parameters to recognize an error-handling callback.
+// This handles invalid incoming JSON before a route can read request.body.
+app.use((error, request, response, next) => {
+  // A malformed JSON request body is invalid client input, not a database failure.
+  if (error.status === 400) {
+    response.status(400);
+    response.json({ error: "Request body must contain valid JSON." });
+    // Stop so this request does not also receive the 500 response below.
+    return;
+  }
+
+  // Report other unexpected Express failures with 500 and a JSON error.
+  console.error("Express request failed:", error.message);
+  response.status(500);
+  response.json({ error: "Internal Server Error" });
+});
+
+// connect() returns a Promise; start Express only after Atlas accepts the connection.
+client.connect()
+  .then(() => {
+    // app.listen() starts accepting local HTTP requests on port 3000.
+    app.listen(3000, "127.0.0.1", () => {
+      // This callback runs once the server is ready for requests.
+      console.log("Product and review server running at http://127.0.0.1:3000");
+    });
+  })
+  .catch((error) => {
+    // A connection failure reaches .catch(); do not start a server that cannot save.
+    // Report the error type without displaying the private connection string.
+    console.error("server.mjs: Atlas connection failed (" + error.name + ").");
+    process.exitCode = 1;
+  });
