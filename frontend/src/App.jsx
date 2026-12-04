@@ -28,13 +28,13 @@ function App() {
 
     // Vite forwards /trips to the existing Express server on port 3000.
     // fetch() sends the GET request and returns a Promise, as in client-get.mjs.
-    fetch("/api/trips", {
+    fetch("/trips", {
       // GET asks the server for data and does not send a request body.
       method: "GET",
     })
       .then((response) => {
         // .then() receives the HTTP response, including error statuses.
-        console.log("GET /api/trips status:", response.status);
+        console.log("GET /trips status:", response.status);
         requestSucceeded = response.ok;
 
         // response.json() returns a Promise for the parsed JSON response.
@@ -95,12 +95,12 @@ function App() {
       })
       .catch((error) => {
         // .catch() handles a failed trip request, parsing failure, or HTTP error.
-        console.error("GET /api/trips request failed:", error.message);
+        console.error("GET /trips request failed:", error.message);
         setLoadError(error.message);
       })
       .finally(() => {
         // .finally() runs after success or failure and ends the loading message.
-        console.log("GET /api/trips request finished.");
+        console.log("GET /trips request finished.");
         setLoading(false);
       });
   }
@@ -118,26 +118,16 @@ function App() {
     // Add each trip and its reviews. React uses _id to identify the row.
     tripItems.push(
       <li key={trip._id}>
-        <h3> {trip.name} — ${trip.price} </h3>
-        <h3>Reviews</h3>
-        {reviewErrorsByTripId[trip._id] ? (
-          <p role="alert">
-            Could not load reviews: {reviewErrorsByTripId[trip._id]}
-          </p>
-        ) : reviewsByTripId[trip._id]?.length > 0 ? (
-          <ul className="reviews-list">
-            {reviewsByTripId[trip._id].map((review) => (
-              <li key={review._id}>
-                <p>
-                  <strong>Rating:</strong> {review.rating}/5
-                </p>
-                <p>{review.text}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No reviews yet.</p>
-        )}
+        <h3>{trip.name}</h3>
+        <p>
+          <strong>Destination:</strong> {trip.destination}
+        </p>
+        <p>
+          <strong>Dates:</strong> {trip.startDate} to {trip.endDate}
+        </p>
+        <p>
+          <strong>Budget:</strong> ${trip.budget}
+        </p>
       </li>
     );
   });

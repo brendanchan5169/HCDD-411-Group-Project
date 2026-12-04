@@ -35,7 +35,7 @@ async function updateTrip(id, changes) {}
 async function deleteTrip(id) {}
 
 // GET all trips
-app.get("/api/trips", async (request, response) => {
+app.get("/trips", async (request, response) => {
   try {
     const trips = await database
       .collection("trips")
@@ -52,7 +52,7 @@ app.get("/api/trips", async (request, response) => {
 });
 
 // GET one trip
-app.get("/api/trips/:id", async (request, response) => {
+app.get("/trips/:id", async (request, response) => {
     const id = request.params.id;
 
     if (!ObjectId.isValid(id)) {
@@ -134,7 +134,7 @@ app.post("api/trips", (request, response) => {
 });
 
 // PUT a trip
-app.put("/api/trips/:id", (request, response) => {
+app.put("/trips/:id", (request, response) => {
   const id = request.params.id;
 
   if (!ObjectId.isValid(id)) {
@@ -193,7 +193,7 @@ app.put("/api/trips/:id", (request, response) => {
     });
 })
 
-app.delete("/api/trips/:id", (request, response) => {
+app.delete("/trips/:id", (request, response) => {
   const id = request.params.id;
   
   if (!ObjectId.isValid(id)) {
