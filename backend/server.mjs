@@ -6,6 +6,7 @@ import express, { request, response } from "express";
 
 // Import the official driver so this server can communicate with MongoDB.
 import { MongoClient, ObjectId } from "mongodb";
+import { startTransition } from "react";
 // const uri = process.env.MONGODB_URI;
 
 // // Create one MongoDB client for this Express server to reuse.
@@ -19,6 +20,14 @@ const client = new MongoClient(uri);
 // Select the database containing our collections; this does not insert data.
 const database = client.db("hcdd411_triptroop");
 
+// Stores next unused ID
+const counterFields = {
+  trips: "nextTripId",
+  activities: "nextActivityId",
+  members: "nextMemberId",
+  message: "nextMessageId",
+};
+
 // Create the Express application.
 const app = express();
 app.use(express.json());
@@ -28,11 +37,56 @@ await client.connect();
 const PORT = process.env.PORT || 3001;
 
 // CRUD functions
-async function createTrip(trip) {}
+async function createTrip(trip) {
+  trip._id = await reserveId("trips");
+  await database.collection("trips").insertOne(trip);
+  console.log("Created trip in Atlas:", trip._id);
+  return trip;
+}
 
-async function updateTrip(id, changes) {}
+async function updateTrip(id, changes) {
+  const trip = await database.collection("trips").findOne({ _id: id });
+  if (!trip) {
+    return undefined;
+  }
 
-async function deleteTrip(id) {}
+  // Update editable fields
+  trip.name = changes.name;
+  trip.destination = changes.destination;
+  trip.startDate = changes.startDate;
+  trip.endDate = changes.endDate;
+  trip.budget = changes.budget;
+
+  await database.collection.apply("trips").updateOne(
+    { _id: id },
+    {
+      $set: {
+        name: trip.name,
+        destination: trip.destination,
+        startDate: trip.startDate,
+        endDate: trip.endDate,
+        budget: trip.budget,
+      },
+    }
+  );
+
+  return trip;
+}
+
+async function deleteTrip(id) {
+  const trip = await database.collection("trips").findOne({ _id: id });
+
+  if (!trip) {
+    return undefined;
+  }
+
+  await database.collection("trips").deleteOne({ _id: id });
+  await database.collection("activities").deleteOne({ tripId: id });
+  await database.collection("members").deleteOne({ tripId: id });
+  await database.collection("messages").deleteOne({ tripId: id });
+
+  return trip;
+}
 
 // GET all trips
 app.get("/trips", async (request, response) => {
@@ -80,7 +134,7 @@ app.get("/trips/:id", async (request, response) => {
 });
 
 // POST one trip
-app.post("api/trips", (request, response) => {
+app.post("trips", (request, response) => {
   const input = request.body || {};
 
   if (typeof input.name !== "string" || !input.name.trim()) {
