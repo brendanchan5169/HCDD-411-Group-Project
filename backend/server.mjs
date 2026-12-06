@@ -80,12 +80,71 @@ async function deleteTrip(id) {
     return undefined;
   }
 
+  // Removes trips and any activities, members, and messages associtated with that ID
   await database.collection("trips").deleteOne({ _id: id });
-  await database.collection("activities").deleteOne({ tripId: id });
-  await database.collection("members").deleteOne({ tripId: id });
-  await database.collection("messages").deleteOne({ tripId: id });
+  await database.collection("activities").deleteMany({ tripId: id });
+  await database.collection("members").deleteMany({ tripId: id });
+  await database.collection("messages").deleteMany({ tripId: id });
 
   return trip;
+}
+
+async function createActivity (activity) {
+  const trip = await database.collection("trips").findOne(
+    { _id: activity.tripId }
+  );
+
+  if (!trip) {
+    return undefined;
+  }
+
+  activity._id = await reserveId("acitivities");
+  await database.collection("activities").insertOne(activity);
+  console.log("Created activity in Atlas:", activity._id);
+  return activity;
+}
+
+async function updateActivity(id, changes) {
+  const activity = await database.collection("activities").findOne(
+    { _id: id }
+  );
+
+  if (!activity) {
+    return undefined;
+  }
+
+  // Update editable fields
+  activity.name = changes.name;
+  activity.date = changes.date;
+  activity.time = changes.time;
+  activity.location = changes.location;
+
+  await database.collection("activities").updateOne(
+    { _id: id },
+    {
+      $set: {
+        name: activity.name,
+        date: activity.date,
+        time: activity.time,
+        location: activity.location,
+      },
+    }
+  );
+
+  return activity;
+}
+
+async function deleteActivity(id) {
+  const activity = await database.collection("activities").findOne(
+    { _id: id }
+  );
+
+  if (!activity) {
+    return undefined;
+  }
+
+  await database.collection("activities").deleteOne({ _id: id });
+  return activity;
 }
 
 // GET all trips
