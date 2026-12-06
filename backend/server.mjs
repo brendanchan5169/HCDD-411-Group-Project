@@ -6,7 +6,6 @@ import express, { request, response } from "express";
 
 // Import the official driver so this server can communicate with MongoDB.
 import { MongoClient, ObjectId } from "mongodb";
-import { act, startTransition } from "react";
 // const uri = process.env.MONGODB_URI;
 
 // // Create one MongoDB client for this Express server to reuse.
@@ -275,36 +274,35 @@ async function deleteMessage(id) {
 }
 
 // GET all trips
-app.get("/trips", async (request, response) => {
-  try {
-    const trips = await database
-      .collection("trips")
-      .find({})
-      .toArray();
-
-    response.status(200).json(trips);
-
-  } catch (error) {
-    response.status(500).json({
-      error: "Failed to retrieve trips."
-    });
-  }
+app.get("/trips", (request, response) => {
+  database.collection("trips")
+  .find({})
+  .toArray()
+  .then((trips) => {
+    response.status(200);
+    response.json(trips);
+  })
+  .catch((error) => {
+    console.error("Could not read trips in Atlas:", error.message);
+    response.status(500);
+    response.json({ error: "Internal Server Error" });
+  });
 });
 
 // GET one trip
 app.get("/trips/:id", async (request, response) => {
     const id = request.params.id;
 
-    if (!ObjectId.isValid(id)) {
+    if (!isPositiveInteger(id)) {
       response.status(400)
-      response.json({ error: "Trip id must be a valid ID."});
+      response.json({ error: "Trip id must be a positive integer."});
       return;
     }
 
-    database.collection("trips").findOne({ _id: new ObjectId(id) })
+    database.collection("trips").findOne({ _id: id })
     .then((trip) => {
       if (!trip) {
-        response.status(400)
+        response.status(404)
         response.json({ error: "Trip not found."});
         return;
       }
@@ -323,25 +321,25 @@ app.get("/trips/:id", async (request, response) => {
 app.post("trips", (request, response) => {
   const input = request.body || {};
 
-  if (typeof input.name !== "string" || !input.name.trim()) {
+  if (!isNonblankText(input.name)) {
     response.status(400);
     response.json({ error: "Name must be nonblank text." });
     return;
   }
 
-  if (typeof input.destination !== "string" || !input.destination.trim()) {
+  if (!isNonblankText(input.destination)) {
     response.status(400);
     response.json({ error: "Destination must be nonblank text." });
     return;
   }
 
-  if (typeof input.startDate !== "string" || !input.startDate.trim()) {
+  if (!isNonblankText(input.startDate)) {
     response.status(400);
     response.json({ error: "Start date must be nonblank text." });
     return;
   }
 
-  if (typeof input.endDate !== "string" || !input.endDate.trim()) {
+  if (!isNonblankText(input.endDate)) {
     response.status(400);
     response.json({ error: "End date must be nonblank text." });
     return;
@@ -377,33 +375,33 @@ app.post("trips", (request, response) => {
 app.put("/trips/:id", (request, response) => {
   const id = request.params.id;
 
-  if (!ObjectId.isValid(id)) {
+  if (!isPositiveInteger(id)) {
     response.status(400);
-    response.json({ error: "Trip id must be a valid ID."});
+    response.json({ error: "Trip id must be a positive integer."});
     return;
   }
 
   const changes = request.body || {};
   
-  if (typeof input.name !== "string" || !input.name.trim()) {
+  if (!isNonblankText(changes.name)) {
     response.status(400);
     response.json({ error: "Name must be nonblank text." });
     return;
   }
 
-  if (typeof input.destination !== "string" || !input.destination.trim()) {
+  if (!isNonblankText(changes.destination)) {
     response.status(400);
     response.json({ error: "Destination must be nonblank text." });
     return;
   }
 
-  if (typeof input.startDate !== "string" || !input.startDate.trim()) {
+  if (!isNonblankText(changes.startDate)) {
     response.status(400);
     response.json({ error: "Start date must be nonblank text." });
     return;
   }
 
-  if (typeof input.endDate !== "string" || !input.endDate.trim()) {
+  if (!isNonblankText(changes.endDate)) {
     response.status(400);
     response.json({ error: "End date must be nonblank text." });
     return;
@@ -415,10 +413,10 @@ app.put("/trips/:id", (request, response) => {
     return;
   }
 
-  updateTrip(new ObjectId(id), changes)
+  updateTrip(id, changes)
     .then((updatedTrip) => {
       if (!updatedTrip) {
-        response.status(400);
+        response.status(404);
         response.json({ error: "Trip not found." });
         return;
       }
@@ -436,21 +434,21 @@ app.put("/trips/:id", (request, response) => {
 app.delete("/trips/:id", (request, response) => {
   const id = request.params.id;
   
-  if (!ObjectId.isValid(id)) {
+  if (!isPositiveInteger(id)) {
     response.status(400);
-    response.json({ error: "Trip id must be a valid ID." });
+    response.json({ error: "Trip id must be a positive integer." });
     return;
   }
 
-  deleteTrip(new ObjectId(id))
+  deleteTrip(id)
     .then((deletedTrip) => {
       if (!deletedTrip) {
-        response.status(400);
+        response.status(404);
         response.json({ error: "Trip not found." });
         return;
       }
 
-      response.status(200);
+      response.status(204);
       response.end();
     })
     .catch((error) => {
