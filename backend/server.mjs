@@ -190,6 +190,37 @@ async function createMember(member) {
   return member;
 }
 
+async function updateMember(id, changes) {
+  const member = await database.collection("members").findOne({ _id: id });
+
+  if (!member) {
+    return undefined;
+  }
+
+  // Update editable fields
+  member.name = changes.name;
+  member.email = changes.email;
+
+  await database.collection("members").updateOne(
+    { _id: id },
+    { $set: { name: member.name, email: member.email } }
+  );
+  console.log("Updated member in Atals:", member._id);
+  return member;
+}
+
+async function deleteMember(id) {
+  const member = await database.collection("members").findOne({ _id: id });
+
+  if (!member) {
+    return undefined;
+  }
+
+  await database.collection("members").deleteOne({ _id: id });
+  console.log("Deleted member from Atlas:", member._id);
+  return member;
+}
+
 // GET all trips
 app.get("/trips", async (request, response) => {
   try {
