@@ -221,6 +221,59 @@ async function deleteMember(id) {
   return member;
 }
 
+async function createMessage(message) {
+  const trip = await database.collection("trips").findOne(
+    { _id: message.tripId }
+  );
+
+  if (!trip) {
+    return undefined;
+  }
+
+  const sender = await database.collection("members").findOne(
+    { _id: message.senderId, tripId: message.tripId }
+  );
+
+  if (!sender) {
+    return null;
+  }
+
+  message._id = await reserveId("messages");
+  await database.collection("messages").insertOne(message);
+  console.log("Created messsage in Atlas:", message._id);
+  return message;
+}
+
+async function updateMessage(id, changes) {
+  const message = await database.collection("messages").findOne({ _id: id });
+
+  if (!message) {
+    return undefined;
+  }
+
+  // Update editable fields
+  message.message = changes.message;
+
+  await database.collection("messages").updateOne(
+    { _id: id },
+    { $set: { message: message.message } }
+  );
+  console.log("Updated message in Atlas:", message._id);
+  return message;
+}
+
+async function deleteMessage(id) {
+  const message = await database.collection("messages").findOne({ _id: id });
+
+  if (!message) {
+    return undefined;
+  }
+
+  await database.collection("messages").deleteOne({ _id: id });
+  console.log("Deleted message from Atlas:", message._id);
+  return message;
+}
+
 // GET all trips
 app.get("/trips", async (request, response) => {
   try {
