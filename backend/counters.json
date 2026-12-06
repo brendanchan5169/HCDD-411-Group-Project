@@ -1,10 +1,18 @@
 [
   {
-    "_id": "products",
-    "nextProductId": 6
+    "_id": "trips",
+    "nextTripId": 2
   },
   {
-    "_id": "reviews",
-    "nextReviewId": 4
+    "_id": "activities",
+    "nextActivityId": 2
+  },
+  {
+    "_id": "members",
+    "nextMemberId": 2
+  },
+  {
+    "_id": "messages",
+    "nextMessageId": 2
   }
 ]
