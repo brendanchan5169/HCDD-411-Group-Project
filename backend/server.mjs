@@ -6,7 +6,7 @@ import express, { request, response } from "express";
 
 // Import the official driver so this server can communicate with MongoDB.
 import { MongoClient, ObjectId } from "mongodb";
-import { startTransition } from "react";
+import { act, startTransition } from "react";
 // const uri = process.env.MONGODB_URI;
 
 // // Create one MongoDB client for this Express server to reuse.
@@ -20,13 +20,37 @@ const client = new MongoClient(uri);
 // Select the database containing our collections; this does not insert data.
 const database = client.db("hcdd411_triptroop");
 
+function isNonblankText(value) {
+  return typeof value === "string" && value.trimEnd() !== "";
+}
+
+function isPositiveInteger(value) {
+  return Number.isInteger(value) && value >= 1;
+}
+
 // Stores next unused ID
-const counterFields = {
-  trips: "nextTripId",
-  activities: "nextActivityId",
-  members: "nextMemberId",
-  message: "nextMessageId",
-};
+async function reserveId(counterName) {
+  const field = counterFields[counterName];
+
+  const counterFields = {
+    trips: "nextTripId",
+    activities: "nextActivityId",
+    members: "nextMemberId",
+    message: "nextMessageId",
+  };
+
+  const counter = await database.collection("counters").findOneAndUpdate(
+    { _id: counterName },
+    { $inc: { [field]: 1 } },
+    { returnDocument: "before" }
+  );
+
+  if (!counter || !Number.isInteger(counter[field])) {
+    throw new Error("The " + counterName + " counter has not been created.");
+  }
+
+  return counter[field];
+}
 
 // Create the Express application.
 const app = express();
@@ -36,7 +60,7 @@ await client.connect();
 
 const PORT = process.env.PORT || 3001;
 
-// CRUD functions
+// CRUD functions for trip
 async function createTrip(trip) {
   trip._id = await reserveId("trips");
   await database.collection("trips").insertOne(trip);
@@ -69,7 +93,7 @@ async function updateTrip(id, changes) {
       },
     }
   );
-
+  console.log("Updated trip in Atlas:", trip._id);
   return trip;
 }
 
@@ -86,9 +110,11 @@ async function deleteTrip(id) {
   await database.collection("members").deleteMany({ tripId: id });
   await database.collection("messages").deleteMany({ tripId: id });
 
+  console.log("Deleted trip from Atlas:", trip._id);
   return trip;
 }
 
+// CRUD functions for activity
 async function createActivity (activity) {
   const trip = await database.collection("trips").findOne(
     { _id: activity.tripId }
@@ -130,7 +156,7 @@ async function updateActivity(id, changes) {
       },
     }
   );
-
+  console.log("Updated activity in Atlas:", activity._id);
   return activity;
 }
 
@@ -144,7 +170,24 @@ async function deleteActivity(id) {
   }
 
   await database.collection("activities").deleteOne({ _id: id });
+  console.log("Deleted activity from Atlas:", activity._id);
   return activity;
+}
+
+// CRUD functions for members
+async function createMember(member) {
+  const trip = await database.collection("trips").findOne(
+    { _id: member.tripId }
+  );
+
+  if (!trip) {
+    return undefined;
+  }
+
+  member._id = await reserveId("members");
+  await database.collection("members").insertOne(member);
+  console.log("Created member in Atlas:", member._id);
+  return member;
 }
 
 // GET all trips
