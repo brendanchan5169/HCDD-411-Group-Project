@@ -458,6 +458,64 @@ app.delete("/trips/:id", (request, response) => {
     });
 })
 
+// GET all activities
+app.get("/activities", (request, response) => {
+  const filter = {};
+
+  if (request.query.tripId !== undefined) {
+    const tripId = Number(request.query.tripId)
+
+    if (!isPositiveInteger(tripId)) {
+      response.status(400);
+      response.json({ error: "tripId must be a positive integer." });
+      return;
+    }
+
+    filter.tripId = tripId;
+  }
+
+  database.collection("activities")
+    .find(filter)
+    .toArray()
+    .then((activities) => {
+      response.status(200);
+      response.json(activities);
+    })
+    .catch((error) => {
+      console.error("Could not read activities in Atlas:", error.message);
+      response.status(500);
+      response.json({ error: "Internal Server Error" });
+    });
+})
+
+app.get("/activities/:id", (request, response) => {
+  const id = Number(request.params.id);
+
+  if (!isPositiveInteger(id)) {
+    response.status(400);
+    response.json({ error: "Activity id must be a positive integer." });
+    return;
+  }
+
+  database.collection("activities")
+    .findOne({ _id: id })
+    .then((activity) => {
+      if (!activity) {
+        response.status(404);
+        response.json({ error: "Activity not found." });
+        return;
+      }
+
+      response.status(200);
+      response.json(activity);
+    })
+    .catch((error) => {
+      console.error("Could not read activity in Atlas:", error.message);
+      response.status(500);
+      response.json({ error: "Internal Server Error" });
+    });
+});
+
 // Keep this fallback after the supported routes.
 app.use((request, response) => {
   // 404 means no route matched the HTTP method and URL path.
