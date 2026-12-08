@@ -7,8 +7,11 @@ import { defineConfig } from "vite";
 export default defineConfig({
   server: {
     proxy: {
-      "/products": "http://127.0.0.1:3000",
-      "/reviews": "http://127.0.0.1:3000",
+      "/activities": "http://127.0.0.1:3000",
+      "/counters": "http://127.0.0.1:3000",
+      "/members": "http://127.0.0.1:3000",
+      "/messages": "http://127.0.0.1:3000",
+      "/trips": "http://127.0.0.1:3000",
     },
   },
 });
