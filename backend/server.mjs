@@ -210,6 +210,7 @@ async function deleteMessage(tripId, id) {
 app.get("/trips", (request, response) => {
   database.collection("trips")
   .find({})
+  .sort({ startDate: 1 })
   .toArray()
   .then((trips) => {
     response.status(200);
