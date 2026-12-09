@@ -51,6 +51,22 @@ Trip Troop is a collaborative travel planning application designed to help group
 
 The backend runs at http://127.0.0.1:3000.
 
+The application uses a MongoDB Atlas database named `hcdd411_triptroop` with the following collections:
+
+- `trips` — Trip names, destinations, travel dates, and budgets.
+- `activities` — Itinerary activities associated with trips.
+- `members` — Group members associated with trips.
+- `messages` — Group messages associated with trips and members.
+- `counters` — Tracks the next available numeric ID for each collection.
+
+If connecting to the group's existing MongoDB Atlas database, no additional initialization is necessary, provided the collections and counters already exist.
+
+For a new database, create the database and collections using MongoDB Atlas or MongoDB Compass. Initialize the counters collection using the structure provided in `backend/counters.json`.
+
+For empty collections, initialize each next ID to 1. The supplied counters.json uses 2 because it assumes an existing record with ID 1 in each collection.
+
+Do not overwrite existing counters. Each counter must remain greater than every existing numeric ID in its corresponding collection.
+
 ## Frontend Setup
 
 1. Open a separate terminal in the project root directory.
@@ -72,11 +88,11 @@ Both the backend and frontend servers must remain running simultaneously.
 
 ## Environment Variables
 
-The `.env` file contains private database credentials and is excluded from version control. Group members must configure their own local `.env` file before running the backend. This is only applied to code from GitHub, not the extracted ZIP final submission.
+The `.env` file contains private database credentials and is excluded from version control. Group members must configure their own local `.env` file before running the backend.
 
 ## Application Features
 
-Use the dashboard to create, view, edit and delete trips. Open a trip workspace to manage itinerary activities, group members and messages. The planned budget is part of the trip record. See backend/API-EXAMPLES.md for the API documentation checklist and examples; verify against the actual server before submitting.
+Use the dashboard to create, view, edit and delete trips. Open a trip workspace to manage itinerary activities, group members and messages. The planned budget is part of the trip record. See backend/README.md for the API documentation checklist and examples.
 
 ## Current Implementation
 
