@@ -69,16 +69,26 @@ export default function TripWorkspace({ tripId, formatDate, Icon }) {
     { key: "activities", icon: "map", title: "Itinerary", text: "Shape your days and keep every plan in one place.", action: "Build itinerary" },
     { key: "messages", icon: "message", title: "Messages", text: "Keep conversations connected to the trip.", action: "Open messages" }
   ];
-  return <section className="trip-workspace">
+    return <section className="trip-workspace">
     <div className="workspace-header">
-      <div><div className="eyebrow muted">Plan together</div><h2>Trip workspace</h2></div>
-      <button type="button" className="member-add secondary" aria-label="Manage members" onClick={() => setSection("members")}><Icon name="plus" /></button>
+    <h2>Trip workspace</h2>
+    <button
+      type="button"
+      className="manage-members"
+      aria-pressed={section === "members"}
+      onClick={() => setSection("members")}
+    >
+      <Icon name="people" />
+      Manage members
+      </button>
     </div>
-    <div className="member-summary">
-      <strong>Members:</strong>
-      {memberLoading ? <small>Loading…</small> : memberError ? <small role="alert">{memberError}</small> : people.length === 0 ? <small>No members yet</small> : people.map(person => <span className="member-chip" key={person._id}>{person.name}</span>)}
-      <button type="button" className="text-button" aria-pressed={section === "members"} onClick={() => setSection("members")}>Manage members</button>
-    </div>
+    <div className="member-summary"><strong>Members:</strong>
+    {memberLoading ? <small>Loading…</small> :
+      memberError ? <small role="alert">{memberError}</small> :
+      people.length === 0 ? <small>No members yet</small> :
+      people.map(person =>
+        <span className="member-chip" key={person._id}>
+          {person.name}</span>)}</div>
     <div className="workspace-cards">
       {cards.map(card => <button type="button" className={`workspace-card ${card.key}`} key={card.key} aria-pressed={section === card.key} onClick={() => setSection(card.key)}>
         <span className="workspace-card-icon"><Icon name={card.icon} /></span>
@@ -87,13 +97,13 @@ export default function TripWorkspace({ tripId, formatDate, Icon }) {
       </button>)}
     </div>
     {section && <div className="workspace-open">
-      <div className="workspace-panel-top"><span className="eyebrow">{sections[section].title}</span><button type="button" className="secondary" onClick={() => setSection(null)}><Icon name="x" /> Close</button></div>
-      <WorkspaceSection key={`${tripId}-${section}`} tripId={tripId} section={section} formatDate={formatDate} onMembersChanged={() => setMemberRevision(value => value + 1)} />
-    </div>}
+      <div className="workspace-panel-top"><button type="button" className="secondary" onClick={() => setSection(null)}><Icon name="x" /> Close</button></div>
+  <WorkspaceSection key={`${tripId}-${section}`} tripId={tripId} section={section} formatDate={formatDate} Icon={Icon} onMembersChanged={() => setMemberRevision(value => value + 1)} />    
+  </div>}
   </section>;
 }
 
-function WorkspaceSection({ tripId, section, formatDate, onMembersChanged }) {
+function WorkspaceSection({ tripId, section, formatDate, onMembersChanged, Icon }) {
   const [items, setItems] = useState([]);
   const [members, setMembers] = useState([]);
   const [form, setForm] = useState(null);
@@ -142,7 +152,25 @@ function cancel() { setForm(null); setEditing(null); }
     catch (err) { setError(err.message); setBusy(false); }
   }
   return <div className="workspace-section">
-    <div className="workspace-actions"><h3>{sections[section].title}</h3><button type="button" disabled={busy || (section === "messages" && !members.length)} onClick={() => { setEditing(null); setForm(emptyForm(section)); }}>+ {section === "activities" ? "Add activity" : section === "members" ? "Add member" : "Send message"}</button><button type="button" disabled={busy} onClick={() => { setRevision(value => value + 1); if (section === "members") onMembersChanged(); }}>Refresh</button></div>
+  <div className="workspace-actions"> <h3>{sections[section].title}</h3> 
+  <button type="button" className="workspace-primary" 
+  disabled={busy || (section === "messages" && !members.length)} 
+  onClick={
+    () => { 
+      setEditing(null); 
+      setForm(emptyForm(section)); }} 
+      > + {section === "activities" ? "Add activity" : section === "members" ? "Add member" : "Send message"} 
+      </button> 
+      <button
+      type="button" className="secondary workspace-refresh" disabled={busy}
+      onClick={() => {
+        setRevision(value => value + 1);
+        if (section === "members") onMembersChanged();
+      }}
+      >
+  <Icon name="refresh" />
+  Refresh
+  </button> </div>    
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Loading or saving...</p>}
     {section === "messages" && !busy && !members.length && <p>Add a group member before sending messages.</p>}
