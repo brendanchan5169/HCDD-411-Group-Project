@@ -2,7 +2,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 
-// Import the App component that describes the commerce page.
+// Import the App component that describes the Trip Troop page.
 import App from "./App.jsx";
 
 // Attach React to the root element in index.html and display App there.

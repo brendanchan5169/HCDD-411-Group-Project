@@ -37,7 +37,7 @@ Trip Troop is a collaborative travel planning application designed to help group
 
 3. Install the required dependencies:
 
-   `npm install`
+   `npm ci`
 
 4. Create a `.env` file using `.env.example` as a template.
 5. Set `MONGODB_URI` to the appropriate MongoDB connection string.
@@ -60,7 +60,7 @@ The backend runs at http://127.0.0.1:3000.
 
 3. Install the required dependencies:
 
-   `npm install`
+   `npm ci`
 
 4. Start the frontend development server:
 
@@ -73,3 +73,6 @@ Both the backend and frontend servers must remain running simultaneously.
 ## Environment Variables
 
 The `.env` file contains private database credentials and is excluded from version control. Group members must configure their own local `.env` file before running the backend.
+## Current stage
+
+Trip CRUD is implemented in the dashboard and API (POST, GET, PATCH, DELETE). The remaining itinerary, member and message interfaces and mutation routes are planned, not complete. See backend/README.md for routes, sample bodies and testing. To run the smoke test against a development server, use `npm run test:trips` from the root.
