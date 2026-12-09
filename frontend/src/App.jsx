@@ -157,10 +157,10 @@ function App() {
   return <>
     <header><div className="brand"><span className="brand-icon"><Icon name="map" /></span>Trip Troop</div></header>
     <main className="dashboard">
-      <aside><div className="sidebar-heading"><div><div className="eyebrow muted">Your collection</div><h2>My trips</h2></div><span className="trip-count">{trips.length}</span></div>
-        <button className="wide" disabled={saving || loading} onClick={() => { setMode("create"); setError(""); setMessage(""); }}><Icon name="plus" /> Create a trip</button>
+      <aside><div className="sidebar-heading"><div><h2>My Trips</h2></div><span className="trip-count">{trips.length}</span></div>
+        <button className="wide" disabled={saving || loading} onClick={() => { setMode("create"); setError(""); setMessage(""); }}><Icon name="plus" /> Plan a New Trip!</button>
         <TripList trips={trips} selectedId={selectedId} onSelect={selectTrip} />
-        <button className="secondary wide" disabled={loading || saving || mode !== "view"} onClick={loadTrips}><Icon name="refresh" /> {loading ? "Loading…" : "Refresh trips"}</button>
+        <button className="secondary wide" disabled={loading || saving || mode !== "view"} onClick={loadTrips}><Icon name="refresh" /> {loading ? "Loading…" : "Refresh Trips"}</button>
       </aside>
       <section className="content">
         {error && <p role="alert" className="notice error">{error}</p>}

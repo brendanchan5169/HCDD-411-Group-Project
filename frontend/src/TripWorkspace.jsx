@@ -79,7 +79,7 @@ export default function TripWorkspace({ tripId, formatDate, Icon }) {
       onClick={() => setSection("members")}
     >
       <Icon name="people" />
-      Manage members
+      Manage Members
       </button>
     </div>
     <div className="member-summary"><strong>Members:</strong>
