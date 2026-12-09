@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import TripWorkspace from "./TripWorkspace.jsx";
+import Icon from "./Icons.jsx";
 
 const emptyTrip = { name: "", destination: "", startDate: "", endDate: "", budget: "" };
 const money = value => Number(value).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -21,8 +22,8 @@ function TripList({ trips, selectedId, onSelect }) {
     {trips.map(trip => <li key={trip._id}>
       <button className={selectedId === trip._id ? "trip active" : "trip"}
         aria-pressed={selectedId === trip._id} onClick={() => onSelect(trip._id)}>
-        <strong>{trip.name}</strong><span>{trip.destination}</span>
-        <small>{formatDate(trip.startDate)} – {formatDate(trip.endDate)}</small>
+        <strong>{trip.name}<Icon name="chevron" /></strong><span>{trip.destination}</span>
+        <small><Icon name="calendar" /> {formatRange(trip.startDate, trip.endDate)}</small>
       </button>
     </li>)}
   </ul>;
@@ -30,8 +31,31 @@ function TripList({ trips, selectedId, onSelect }) {
 
 function formatDate(value) {
   if (!value) return "";
-  const [year, month, day] = value.split("-");
-  return `${month}-${day}-${year}`;
+  const date = new Date(value + "T00:00:00Z");
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+function formatRange(start, end) {
+  if (!start || !end) return formatDate(start || end);
+  const [sy, sm, sd] = start.split("-");
+  const [ey, em, ed] = end.split("-");
+  if (sy === ey && sm === em) {
+    const month = new Date(start + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+    return start === end ? formatDate(start) : `${month} ${Number(sd)} – ${Number(ed)}, ${sy}`;
+  }
+  return `${formatDate(start)} – ${formatDate(end)}`;
+}
+
+function tripLength(trip) {
+  const start = Date.parse(trip.startDate + "T00:00:00Z");
+  const end = Date.parse(trip.endDate + "T00:00:00Z");
+  const days = (end - start) / 86400000 + 1;
+  return Number.isFinite(days) && days > 0 ? `${days} ${days === 1 ? "day" : "days"}` : "—";
+}
+
+function InfoCard({ icon, label, value }) {
+  return <div className="info-card"><span className="info-icon"><Icon name={icon} /></span><div><small>{label}</small><strong>{value}</strong></div></div>;
 }
 
 function TripForm({ trip, onSave, onCancel, saving }) {
@@ -42,7 +66,6 @@ function TripForm({ trip, onSave, onCancel, saving }) {
   function submit(event) {
     event.preventDefault();
     const values = { ...form, budget: Number(form.budget) };
-    // For edits, send only fields that have actually changed.
     const changes = trip ? Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== trip[key])) : values;
     onSave(changes);}
   return <form onSubmit={submit} className="trip-form">
@@ -60,18 +83,23 @@ function TripForm({ trip, onSave, onCancel, saving }) {
 
 function TripDetails({ trip, onEdit, onDelete, busy }) {
   return <>
-    <div className="eyebrow">TRIP OVERVIEW</div>
-    <h1>{trip.name}</h1><p className="destination">{trip.destination}</p>
-    <div className="stats"><div><small>Travel dates</small>
-    <strong>{formatDate(trip.startDate)} – {formatDate(trip.endDate)}</strong></div><div>
-    <small>Planned budget</small>
-    <strong>{money(trip.budget)}</strong></div></div>
-    <div className="actions"><button onClick={onEdit} disabled={busy}>Edit trip</button><button className="danger" onClick={onDelete} disabled={busy}>Delete trip</button></div>
-    <TripWorkspace
-    key={trip._id}
-    tripId={trip._id}
-    formatDate={formatDate}
-    />
+    <div className="trip-overview">
+      <div className="eyebrow">Trip overview</div>
+      <div className="trip-heading">
+        <h1>{trip.name}</h1>
+        <div className="actions trip-heading-actions">
+          <button className="secondary" onClick={onEdit} disabled={busy}><Icon name="edit" /> Edit</button>
+          <button className="danger" onClick={onDelete} disabled={busy}><Icon name="trash" /> Delete</button>
+        </div>
+      </div>
+      <p className="destination"><Icon name="map" /> {trip.destination}</p>
+      <div className="stats">
+        <InfoCard icon="calendar" label="Travel dates" value={formatRange(trip.startDate, trip.endDate)} />
+        <InfoCard icon="wallet" label="Planned budget" value={money(trip.budget)} />
+        <InfoCard icon="clock" label="Trip length" value={tripLength(trip)} />
+      </div>
+    </div>
+    <TripWorkspace key={trip._id} tripId={trip._id} formatDate={formatDate} Icon={Icon} />
   </>;
 }
 
@@ -127,12 +155,12 @@ function App() {
 
   function selectTrip(id) { if (saving) return; setSelectedId(id); setMode("view"); setError(""); setMessage(""); }
   return <>
-    <header><div className="brand">Trip Troop <span> / GROUP TRAVEL PLANNER</span></div></header>
+    <header><div className="brand"><span className="brand-icon"><Icon name="map" /></span>Trip Troop</div></header>
     <main className="dashboard">
-      <aside><div className="sidebar-heading"><h2>My trips</h2><span>{trips.length}</span></div>
-        <button className="wide" disabled={saving || loading} onClick={() => { setMode("create"); setError(""); setMessage(""); }}>+ Create trip</button>
+      <aside><div className="sidebar-heading"><div><div className="eyebrow muted">Your collection</div><h2>My trips</h2></div><span className="trip-count">{trips.length}</span></div>
+        <button className="wide" disabled={saving || loading} onClick={() => { setMode("create"); setError(""); setMessage(""); }}><Icon name="plus" /> Create a trip</button>
         <TripList trips={trips} selectedId={selectedId} onSelect={selectTrip} />
-        <button className="secondary wide" disabled={loading || saving || mode !== "view"} onClick={loadTrips}>{loading ? "Loading…" : "Refresh trips"}</button>
+        <button className="secondary wide" disabled={loading || saving || mode !== "view"} onClick={loadTrips}><Icon name="refresh" /> {loading ? "Loading…" : "Refresh trips"}</button>
       </aside>
       <section className="content">
         {error && <p role="alert" className="notice error">{error}</p>}

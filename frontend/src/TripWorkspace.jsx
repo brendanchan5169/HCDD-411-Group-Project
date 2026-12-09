@@ -15,7 +15,7 @@ async function request(url, method = "GET", body) {
     })
   });
   const data = response.status === 204 ? null : await response.json();
-  if (!response.ok) throw new Error(data?.error || "Request failed.");
+  if (!response.ok) throw new Error((data && data.error) || "Request failed.");
   return data;
 }
 
@@ -49,18 +49,51 @@ function ResourceList({ section, items, formatDate, onEdit, onDelete, busy }) {
 }
 
 // Render with key={trip._id} so switching trips resets local workspace state.
-export default function TripWorkspace({ tripId, formatDate }) {
-  const [section, setSection] = useState("activities");
+export default function TripWorkspace({ tripId, formatDate, Icon }) {
+  const [section, setSection] = useState(null);
+  const [people, setPeople] = useState([]);
+  const [memberError, setMemberError] = useState("");
+  const [memberLoading, setMemberLoading] = useState(true);
+  const [memberRevision, setMemberRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setMemberLoading(true);
+    setMemberError("");
+    request(`/trips/${tripId}/members`)
+      .then(data => { if (active) setPeople(data); })
+      .catch(error => { if (active) setMemberError(error.message); })
+      .finally(() => { if (active) setMemberLoading(false); });
+    return () => { active = false; };
+  }, [tripId, memberRevision]);
+  const cards = [
+    { key: "activities", icon: "map", title: "Itinerary", text: "Shape your days and keep every plan in one place.", action: "Build itinerary" },
+    { key: "messages", icon: "message", title: "Messages", text: "Keep conversations connected to the trip.", action: "Open messages" }
+  ];
   return <section className="trip-workspace">
-    <h2>Trip workspace</h2>
-    <nav className="workspace-tabs" aria-label="Trip workspace">
-      {Object.entries(sections).map(([key, value]) => <button type="button" key={key} aria-pressed={section === key} onClick={() => setSection(key)}>{value.title}</button>)}
-    </nav>
-    <WorkspaceSection key={`${tripId}-${section}`} tripId={tripId} section={section} formatDate={formatDate} />
+    <div className="workspace-header">
+      <div><div className="eyebrow muted">Plan together</div><h2>Trip workspace</h2></div>
+      <button type="button" className="member-add secondary" aria-label="Manage members" onClick={() => setSection("members")}><Icon name="plus" /></button>
+    </div>
+    <div className="member-summary">
+      <strong>Members:</strong>
+      {memberLoading ? <small>Loading…</small> : memberError ? <small role="alert">{memberError}</small> : people.length === 0 ? <small>No members yet</small> : people.map(person => <span className="member-chip" key={person._id}>{person.name}</span>)}
+      <button type="button" className="text-button" aria-pressed={section === "members"} onClick={() => setSection("members")}>Manage members</button>
+    </div>
+    <div className="workspace-cards">
+      {cards.map(card => <button type="button" className={`workspace-card ${card.key}`} key={card.key} aria-pressed={section === card.key} onClick={() => setSection(card.key)}>
+        <span className="workspace-card-icon"><Icon name={card.icon} /></span>
+        <strong>{card.title}</strong><span className="card-description">{card.text}</span>
+        <span className="card-link">{card.action}<Icon name="arrow" /></span>
+      </button>)}
+    </div>
+    {section && <div className="workspace-open">
+      <div className="workspace-panel-top"><span className="eyebrow">{sections[section].title}</span><button type="button" className="secondary" onClick={() => setSection(null)}><Icon name="x" /> Close</button></div>
+      <WorkspaceSection key={`${tripId}-${section}`} tripId={tripId} section={section} formatDate={formatDate} onMembersChanged={() => setMemberRevision(value => value + 1)} />
+    </div>}
   </section>;
 }
 
-function WorkspaceSection({ tripId, section, formatDate }) {
+function WorkspaceSection({ tripId, section, formatDate, onMembersChanged }) {
   const [items, setItems] = useState([]);
   const [members, setMembers] = useState([]);
   const [form, setForm] = useState(null);
@@ -99,17 +132,17 @@ function cancel() { setForm(null); setEditing(null); }
     }
     try {
       await request(editing === null ? base : `${base}/${editing}`, editing === null ? "POST" : "PATCH", body);
-      cancel(); setRevision(value => value + 1);
+      cancel(); setRevision(value => value + 1); if (section === "members") onMembersChanged();
     } catch (err) { setError(err.message); setBusy(false); }
   }
   async function remove(item) {
     if (!window.confirm("Delete this item?")) return;
     setBusy(true); setError("");
-    try { await request(`${base}/${item._id}`, "DELETE"); if (editing === item._id) cancel(); setRevision(value => value + 1); }
+    try { await request(`${base}/${item._id}`, "DELETE"); if (editing === item._id) cancel(); setRevision(value => value + 1); if (section === "members") onMembersChanged(); }
     catch (err) { setError(err.message); setBusy(false); }
   }
   return <div className="workspace-section">
-    <div className="workspace-actions"><h3>{sections[section].title}</h3><button type="button" disabled={busy || (section === "messages" && !members.length)} onClick={() => { setEditing(null); setForm(emptyForm(section)); }}>+ {section === "activities" ? "Add activity" : section === "members" ? "Add member" : "Send message"}</button><button type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>Refresh</button></div>
+    <div className="workspace-actions"><h3>{sections[section].title}</h3><button type="button" disabled={busy || (section === "messages" && !members.length)} onClick={() => { setEditing(null); setForm(emptyForm(section)); }}>+ {section === "activities" ? "Add activity" : section === "members" ? "Add member" : "Send message"}</button><button type="button" disabled={busy} onClick={() => { setRevision(value => value + 1); if (section === "members") onMembersChanged(); }}>Refresh</button></div>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Loading or saving...</p>}
     {section === "messages" && !busy && !members.length && <p>Add a group member before sending messages.</p>}
