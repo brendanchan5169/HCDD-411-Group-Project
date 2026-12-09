@@ -72,7 +72,8 @@ Both the backend and frontend servers must remain running simultaneously.
 
 ## Environment Variables
 
-The `.env` file contains private database credentials and is excluded from version control. Group members must configure their own local `.env` file before running the backend.
-## Current stage
+The `.env` file contains private database credentials and is excluded from version control. Group members must configure their own local `.env` file before running the backend. This is only applied to code from GitHub, not the extracted ZIP final submission.
 
-Trip CRUD is implemented in the dashboard and API (POST, GET, PATCH, DELETE). The remaining itinerary, member and message interfaces and mutation routes are planned, not complete. See backend/README.md for routes, sample bodies and testing. To run the smoke test against a development server, use `npm run test:trips` from the root.
+## Application Features
+
+Use the dashboard to create, view, edit and delete trips. Open a trip workspace to manage itinerary activities, group members and messages. The planned budget is part of the trip record. See backend/API-EXAMPLES.md for the API documentation checklist and examples; verify against the actual server before submitting.
