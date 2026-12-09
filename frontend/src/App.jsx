@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import TripWorkspace from "./TripWorkspace.jsx";
 
 const emptyTrip = { name: "", destination: "", startDate: "", endDate: "", budget: "" };
 const money = value => Number(value).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -37,15 +38,13 @@ function TripForm({ trip, onSave, onCancel, saving }) {
   const [form, setForm] = useState(trip ? { name: trip.name, destination: trip.destination,
     startDate: trip.startDate, endDate: trip.endDate, budget: String(trip.budget) } : { ...emptyTrip });
   function change(event) {
-    setForm({ ...form, [event.target.name]: event.target.value });
-  }
+    setForm({ ...form, [event.target.name]: event.target.value });}
   function submit(event) {
     event.preventDefault();
     const values = { ...form, budget: Number(form.budget) };
     // For edits, send only fields that have actually changed.
     const changes = trip ? Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== trip[key])) : values;
-    onSave(changes);
-  }
+    onSave(changes);}
   return <form onSubmit={submit} className="trip-form">
     <h2>{trip ? "Edit trip" : "Plan a new trip"}</h2>
     <label>Trip name<input name="name" value={form.name} onChange={change} required /></label>
@@ -68,8 +67,11 @@ function TripDetails({ trip, onEdit, onDelete, busy }) {
     <small>Planned budget</small>
     <strong>{money(trip.budget)}</strong></div></div>
     <div className="actions"><button onClick={onEdit} disabled={busy}>Edit trip</button><button className="danger" onClick={onDelete} disabled={busy}>Delete trip</button></div>
-    <h2 className="workspace-title">Trip workspace</h2>
-    <div className="workspace">{[ ["Itinerary", "Plan activities and organize your schedule."], ["Members", "Keep track of your travel group."], ["Messages", "Coordinate plans with your group."] ].map(([title, description]) => <article key={title}><h3>{title}</h3><p>{description}</p><small>Coming in the next development stage</small></article>)}</div>
+    <TripWorkspace
+    key={trip._id}
+    tripId={trip._id}
+    formatDate={formatDate}
+    />
   </>;
 }
 
@@ -88,11 +90,13 @@ function App() {
     try {
       const data = await requestTrip("/trips");
       setTrips(data);
-      setSelectedId(id => data.some(trip => trip._id === id) ? id : (data[0]?._id ?? null));
-    } catch (error) { setError(error.message); }
-    finally { setLoading(false); }
-  }
-  useEffect(() => { loadTrips(); }, []);
+      setSelectedId(id => {
+        if (data.some(trip => trip._id === id)) { return id; }
+        if (data.length > 0) { return data[0]._id; }
+        return null;}); } 
+        catch (error) { setError(error.message); }
+        finally { setLoading(false); }}
+    useEffect(() => { loadTrips(); }, []);
 
   async function saveTrip(values) {
     if (mode === "edit" && Object.keys(values).length === 0) { setMode("view"); return; }
@@ -105,16 +109,22 @@ function App() {
     } catch (error) { setError(error.message); }
     finally { setSaving(false); }
   }
+
   async function removeTrip() {
     if (!window.confirm(`Delete ${selected.name} and all its related activities, members and messages?`)) return;
     setSaving(true); setError(""); setMessage("");
     try {
       await requestTrip(`/trips/${selectedId}`, "DELETE");
       const remaining = trips.filter(trip => trip._id !== selectedId);
-      setTrips(remaining); setSelectedId(remaining[0]?._id ?? null); setMessage("Trip deleted.");
-    } catch (error) { setError(error.message); }
+    setTrips(remaining);
+    if (remaining.length > 0) {
+      setSelectedId(remaining[0]._id);
+    } else { setSelectedId(null); }
+    setMessage("Trip deleted."); } 
+    catch (error) { setError(error.message); }
     finally { setSaving(false); }
   }
+
   function selectTrip(id) { if (saving) return; setSelectedId(id); setMode("view"); setError(""); setMessage(""); }
   return <>
     <header><div className="brand">Trip Troop <span> / GROUP TRAVEL PLANNER</span></div></header>
