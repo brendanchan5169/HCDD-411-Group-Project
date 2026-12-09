@@ -8,10 +8,10 @@ import express from "express";
 import { MongoClient } from "mongodb";
 const uri = process.env.MONGODB_URI;
 
-// Create one MongoDB client for this Express server to reuse.
+// Create one MongoDB client
 const client = new MongoClient(uri);
 
-// Select the database containing our collections; this does not insert data.
+// Select the database containing our collections
 const database = client.db("hcdd411_triptroop");
 
 function isNonblankText(value) {
@@ -49,7 +49,6 @@ async function reserveId(counterName) {
 const app = express();
 app.use(express.json());
 
-
 // CRUD functions for trip
 async function createTrip(trip) {
   trip._id = await reserveId("trips");
@@ -80,7 +79,7 @@ async function deleteTrip(id) {
     return undefined;
   }
 
-  // Removes trips and any activities, members, and messages associtated with that ID
+  // Removes trips and any activities, members, and messages associated with that ID
   await database.collection("trips").deleteOne({ _id: id });
   await database.collection("activities").deleteMany({ tripId: id });
   await database.collection("members").deleteMany({ tripId: id });
@@ -106,30 +105,31 @@ async function createActivity (activity) {
   return activity;
 }
 
-async function updateActivity(id, tripId, changes) {
-  const activity = await database.collection("activities").findOne(
-    { _id: id, tripId }
+// PATCH changes only the supplied activity fields within the selected trip.
+async function updateActivity(tripId, id, changes) {
+  const activity = await database.collection("activities").findOneAndUpdate(
+    { _id: id, tripId: tripId },
+    { $set: changes },
+    { returnDocument: "after" }
   );
 
   if (!activity) {
     return undefined;
   }
 
-  await database.collection("activities").updateOne({ _id: id, tripId }, { $set: changes });
   console.log("Updated activity in Atlas:", activity._id);
   return { ...activity, ...changes };
 }
 
-async function deleteActivity(id, tripId) {
-  const activity = await database.collection("activities").findOne(
-    { _id: id, tripId }
+async function deleteActivity(tripId, id) {
+  const activity = await database.collection("activities").findOneAndDelete(
+    { _id: id, tripId: tripId }
   );
 
   if (!activity) {
     return undefined;
   }
 
-  await database.collection("activities").deleteOne({ _id: id, tripId });
   console.log("Deleted activity from Atlas:", activity._id);
   return activity;
 }
@@ -150,33 +150,23 @@ async function createMember(member) {
   return member;
 }
 
-async function updateMember(id, tripId, changes) {
-  const member = await database.collection("members").findOne({ _id: id, tripId });
-
-  if (!member) {
-    return undefined;
-  }
-
-  await database.collection("members").updateOne(
-    { _id: id, tripId },
-    { $set: changes }
+// Update only supplied member fields within the selected trip.
+async function updateMember(tripId, id, changes) {
+  return await database.collection("members").findOneAndUpdate(
+    { _id: id, tripId: tripId },
+    { $set: changes },
+    { returnDocument: "after" }
   );
-  console.log("Updated member in Atals:", member._id);
-  return { ...member, ...changes };
 }
 
-async function deleteMember(id, tripId) {
-  const member = await database.collection("members").findOne({ _id: id, tripId });
-
-  if (!member) {
-    return undefined;
-  }
-
-  await database.collection("members").deleteOne({ _id: id, tripId });
-  console.log("Deleted member from Atlas:", member._id);
-  return member;
+// Keep previously sent messages as conversation history.
+async function deleteMember(tripId, id) {
+  return await database.collection("members").findOneAndDelete(
+    { _id: id, tripId: tripId }
+  );
 }
 
+// CRUD functions for messages
 async function createMessage(message) {
   const trip = await database.collection("trips").findOne(
     { _id: message.tripId }
@@ -194,40 +184,26 @@ async function createMessage(message) {
     return null;
   }
 
+  message.senderName = sender.name;
+  message.timestamp = new Date().toISOString();
   message._id = await reserveId("messages");
   await database.collection("messages").insertOne(message);
-  console.log("Created messsage in Atlas:", message._id);
+  console.log("Created message in Atlas:", message._id);
   return message;
 }
 
-async function updateMessage(id, changes) {
-  const message = await database.collection("messages").findOne({ _id: id });
-
-  if (!message) {
-    return undefined;
-  }
-
-  // Update editable fields
-  message.message = changes.message;
-
-  await database.collection("messages").updateOne(
-    { _id: id },
-    { $set: { message: message.message } }
+async function updateMessage(tripId, id, changes) {
+  return await database.collection("messages").findOneAndUpdate(
+    { _id: id, tripId: tripId },
+    { $set: changes },
+    { returnDocument: "after" }
   );
-  console.log("Updated message in Atlas:", message._id);
-  return message;
 }
 
-async function deleteMessage(id) {
-  const message = await database.collection("messages").findOne({ _id: id });
-
-  if (!message) {
-    return undefined;
-  }
-
-  await database.collection("messages").deleteOne({ _id: id });
-  console.log("Deleted message from Atlas:", message._id);
-  return message;
+async function deleteMessage(tripId, id) {
+  return await database.collection("messages").findOneAndDelete(
+    { _id: id, tripId: tripId }
+  );
 }
 
 // GET all trips
@@ -289,9 +265,9 @@ function validateTrip(trip) {
   if (!Number.isFinite(trip.budget) || trip.budget < 0) return "Budget must be a non-negative number.";
   return null;
 }
-function validBody(input) {
+function validBody(input, fields = tripFields) {
   return input && typeof input === "object" && !Array.isArray(input) &&
-    Object.keys(input).length > 0 && Object.keys(input).every(key => tripFields.includes(key));
+    Object.keys(input).length > 0 && Object.keys(input).every(key => fields.includes(key));
 }
 
 // POST creates a trip and reserves its numeric ID.
@@ -375,6 +351,7 @@ app.get("/activities", (request, response) => {
 
   database.collection("activities")
     .find(filter)
+    .sort({ date: 1, _id: 1 })
     .toArray()
     .then((activities) => {
       response.status(200);
@@ -415,243 +392,345 @@ app.get("/activities/:id", (request, response) => {
     });
 });
 
-app.post("/activities", (request, response) => {
-  const input = request.body;
-  const fields = ["tripId", "name", "date", "time", "location", "description"];
-  if (!input || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(input).some(key => !fields.includes(key)) ||
-      !isPositiveInteger(input.tripId) || !isNonblankText(input.name) || !isDate(input.date) ||
-      ["time", "location", "description"].some(key => input[key] !== undefined && typeof input[key] !== "string")) {
-    return response.status(400).json({ error: "Supply a tripId, name, valid date, and optional activity details." });
+// Validate activity fields using the existing shared validation helpers.
+const activityFields = ["name", "date", "time", "location"];
+
+function validateActivity(input, partial = false) {
+  if (!validBody(input, activityFields)) {
+    return "Supply valid activity fields only.";
   }
 
+  for (const field of ["name", "time", "location"]) {
+    if ((!partial || Object.hasOwn(input, field)) && !isNonblankText(input[field])) {
+      return field + " must be nonblank text.";
+    }
+  }
+
+  if ((!partial || Object.hasOwn(input, "date")) && !isDate(input.date)) {
+    return "Use a valid activity date (YYYY-MM-DD).";
+  }
+
+  return null;
+}
+
+// GET the itinerary of one trip.
+app.get("/trips/:tripId/activities", (request, response) => {
+  const tripId = Number(request.params.tripId);
+
+  if (!isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Trip id must be a positive integer." });
+  }
+
+  database.collection("trips").findOne({ _id: tripId })
+    .then((trip) => {
+      if (!trip) return null;
+
+      return database.collection("activities")
+        .find({ tripId: tripId })
+        .sort({ date: 1, _id: 1 })
+        .toArray();
+    })
+    .then((activities) => {
+      if (activities === null) {
+        return response.status(404).json({ error: "Trip not found." });
+      }
+      response.status(200).json(activities);
+    })
+    .catch((error) => {
+      console.error("Could not read itinerary:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+// POST creates an activity for an existing trip.
+app.post("/trips/:tripId/activities", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  const input = request.body;
+
+  if (!isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Trip id must be a positive integer." });
+  }
+
+  const error = validateActivity(input);
+  if (error) return response.status(400).json({ error });
+
   const activity = {
-    tripId: input.tripId,
+    tripId: tripId,
     name: input.name.trim(),
     date: input.date,
-    time: (input.time || "").trim(),
-    location: (input.location || "").trim(),
-    description: (input.description || "").trim()
+    time: input.time.trim(),
+    location: input.location.trim()
   };
+
   createActivity(activity)
-    .then(created => {
-      if (!created) return response.status(404).json({ error: "Trip not found." });
-      response.status(201).json(created);
+    .then((createdActivity) => {
+      if (!createdActivity) {
+        return response.status(404).json({ error: "Trip not found." });
+      }
+      response.status(201).json(createdActivity);
     })
-    .catch(error => {
+    .catch((error) => {
       console.error("Could not create activity:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.patch("/activities/:id", (request, response) => {
+// PATCH updates only the supplied editable fields of an activity.
+app.patch("/trips/:tripId/activities/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
   const id = Number(request.params.id);
-  const tripId = Number(request.query.tripId);
-  const changes = request.body;
-  const fields = ["name", "date", "time", "location", "description"];
-  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
-    return response.status(400).json({ error: "Activity id and tripId must be positive integers." });
-  }
-  if (!changes || typeof changes !== "object" || Array.isArray(changes) ||
-      Object.keys(changes).length === 0 || Object.keys(changes).some(key => !fields.includes(key)) ||
-      (changes.name !== undefined && !isNonblankText(changes.name)) ||
-      (changes.date !== undefined && !isDate(changes.date)) ||
-      ["time", "location", "description"].some(key => changes[key] !== undefined && typeof changes[key] !== "string")) {
-    return response.status(400).json({ error: "Supply valid activity fields only." });
-  }
-  for (const field of fields) {
-    if (typeof changes[field] === "string") changes[field] = changes[field].trim();
+  const input = request.body;
+
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "Trip and activity IDs must be positive integers." });
   }
 
-  updateActivity(id, tripId, changes)
-    .then(updated => {
-      if (!updated) return response.status(404).json({ error: "Activity not found for this trip." });
-      response.status(200).json(updated);
+  const error = validateActivity(input, true);
+  if (error) return response.status(400).json({ error });
+
+  const changes = {};
+  for (const field of activityFields) {
+    if (Object.hasOwn(input, field)) {
+      changes[field] = input[field].trim();
+    }
+  }
+
+  updateActivity(tripId, id, changes)
+    .then((updatedActivity) => {
+      if (!updatedActivity) {
+        return response.status(404).json({ error: "Activity not found." });
+      }
+      response.status(200).json(updatedActivity);
     })
-    .catch(error => {
+    .catch((error) => {
       console.error("Could not update activity:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.delete("/activities/:id", (request, response) => {
+// DELETE removes one activity from its trip.
+app.delete("/trips/:tripId/activities/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
   const id = Number(request.params.id);
-  const tripId = Number(request.query.tripId);
-  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
-    return response.status(400).json({ error: "Activity id and tripId must be positive integers." });
+
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "Trip and activity IDs must be positive integers." });
   }
 
-  deleteActivity(id, tripId)
-    .then(deleted => {
-      if (!deleted) return response.status(404).json({ error: "Activity not found for this trip." });
+  deleteActivity(tripId, id)
+    .then((deletedActivity) => {
+      if (!deletedActivity) {
+        return response.status(404).json({ error: "Activity not found." });
+      }
       response.status(204).end();
     })
-    .catch(error => {
+    .catch((error) => {
       console.error("Could not delete activity:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.get("/members", (request, response) => {
-  const tripId = Number(request.query.tripId);
-  if (!isPositiveInteger(tripId)) {
-    return response.status(400).json({ error: "tripId must be a positive integer." });
+// Validate member fields for POST and PATCH.
+const memberFields = ["name", "email"];
+function validateMember(input, partial = false) {
+  if (!validBody(input, memberFields)) return "Supply valid member fields only.";
+  if ((!partial || Object.hasOwn(input, "name")) && !isNonblankText(input.name)) {
+    return "Name must be nonblank text.";
   }
+  if ((!partial || Object.hasOwn(input, "email")) &&
+      (!isNonblankText(input.email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim()))) {
+    return "Supply a valid email address.";
+  }
+  return null;
+}
 
-  database.collection("members")
-    .find({ tripId })
-    .sort({ name: 1, _id: 1 })
-    .toArray()
-    .then(members => response.status(200).json(members))
+// GET members for one trip.
+app.get("/trips/:tripId/members", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  if (!isPositiveInteger(tripId)) return response.status(400).json({ error: "Trip id must be a positive integer." });
+  database.collection("trips").findOne({ _id: tripId })
+    .then(trip => {
+      if (!trip) return null;
+      return database.collection("members").find({ tripId }).sort({ name: 1, _id: 1 }).toArray();
+    })
+    .then(items => {
+      if (items === null) return response.status(404).json({ error: "Trip not found." });
+      response.status(200).json(items);
+    })
     .catch(error => {
-      console.error("Could not read trip members in Atlas:", error.message);
+      console.error("Could not read members:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.post("/members", (request, response) => {
+// POST creates a member within an existing trip.
+app.post("/trips/:tripId/members", (request, response) => {
+  const tripId = Number(request.params.tripId);
   const input = request.body;
-  if (!input || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(input).some(key => !["tripId", "name", "email"].includes(key)) ||
-      !isPositiveInteger(input.tripId) || !isNonblankText(input.name) ||
-      (input.email !== undefined && typeof input.email !== "string")) {
-    return response.status(400).json({ error: "Supply a tripId, nonblank name, and optional email." });
-  }
-
-  createMember({
-    tripId: input.tripId,
-    name: input.name.trim(),
-    email: (input.email || "").trim()
-  })
+  if (!isPositiveInteger(tripId)) return response.status(400).json({ error: "Trip id must be a positive integer." });
+  const error = validateMember(input);
+  if (error) return response.status(400).json({ error });
+  const item = { tripId, name: input.name.trim(), email: input.email.trim() };
+  createMember(item)
     .then(created => {
       if (!created) return response.status(404).json({ error: "Trip not found." });
       response.status(201).json(created);
     })
     .catch(error => {
-      console.error("Could not create trip member:", error.message);
+      console.error("Could not create member:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.patch("/members/:id", (request, response) => {
+// PATCH updates only editable member fields.
+app.patch("/trips/:tripId/members/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
   const id = Number(request.params.id);
-  const tripId = Number(request.query.tripId);
-  const changes = request.body;
-  const fields = ["name", "email"];
-  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
-    return response.status(400).json({ error: "Member id and tripId must be positive integers." });
+  const input = request.body;
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "IDs must be positive integers." });
   }
-  if (!changes || typeof changes !== "object" || Array.isArray(changes) ||
-      Object.keys(changes).length === 0 || Object.keys(changes).some(key => !fields.includes(key)) ||
-      (changes.name !== undefined && !isNonblankText(changes.name)) ||
-      (changes.email !== undefined && typeof changes.email !== "string")) {
-    return response.status(400).json({ error: "Supply valid member fields only." });
+  const error = validateMember(input, true);
+  if (error) return response.status(400).json({ error });
+  const changes = {};
+  for (const field of memberFields) {
+    if (Object.hasOwn(input, field)) changes[field] = input[field].trim();
   }
-  for (const field of fields) {
-    if (typeof changes[field] === "string") changes[field] = changes[field].trim();
-  }
-
-  updateMember(id, tripId, changes)
+  updateMember(tripId, id, changes)
     .then(updated => {
-      if (!updated) return response.status(404).json({ error: "Member not found for this trip." });
+      if (!updated) return response.status(404).json({ error: "Member not found." });
       response.status(200).json(updated);
     })
     .catch(error => {
-      console.error("Could not update trip member:", error.message);
+      console.error("Could not update member:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.delete("/members/:id", (request, response) => {
+// DELETE removes one member from its trip.
+app.delete("/trips/:tripId/members/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
   const id = Number(request.params.id);
-  const tripId = Number(request.query.tripId);
-  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
-    return response.status(400).json({ error: "Member id and tripId must be positive integers." });
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "IDs must be positive integers." });
   }
-
-  deleteMember(id, tripId)
+  deleteMember(tripId, id)
     .then(deleted => {
-      if (!deleted) return response.status(404).json({ error: "Member not found for this trip." });
+      if (!deleted) return response.status(404).json({ error: "Member not found." });
       response.status(204).end();
     })
     .catch(error => {
-      console.error("Could not delete trip member:", error.message);
+      console.error("Could not delete member:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.get("/messages", (request, response) => {
-  const tripId = Number(request.query.tripId);
-  if (!isPositiveInteger(tripId)) {
-    return response.status(400).json({ error: "tripId must be a positive integer." });
-  }
-
-  database.collection("messages")
-    .find({ tripId })
-    .sort({ createdAt: 1, _id: 1 })
-    .toArray()
-    .then(messages => response.status(200).json(messages))
+// GET messages for one trip.
+app.get("/trips/:tripId/messages", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  if (!isPositiveInteger(tripId)) return response.status(400).json({ error: "Trip id must be a positive integer." });
+  database.collection("trips").findOne({ _id: tripId })
+    .then(trip => {
+      if (!trip) return null;
+      return database.collection("messages").find({ tripId }).sort({ timestamp: 1, _id: 1 }).toArray();
+    })
+    .then(items => {
+      if (items === null) return response.status(404).json({ error: "Trip not found." });
+      response.status(200).json(items);
+    })
     .catch(error => {
-      console.error("Could not read trip messages in Atlas:", error.message);
+      console.error("Could not read messages:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-app.post("/messages", (request, response) => {
-  const { tripId, senderId, message } = request.body || {};
-  if (!isPositiveInteger(tripId) || !isPositiveInteger(senderId) ||
-      typeof message !== "string" || message.trim() === "" ||
-      Object.keys(request.body || {}).some(key => !["tripId", "senderId", "message"].includes(key))) {
-    return response.status(400).json({ error: "Supply a tripId, senderId, and nonblank message only." });
+// POST creates a message within an existing trip.
+app.post("/trips/:tripId/messages", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  const input = request.body;
+  if (!isPositiveInteger(tripId)) return response.status(400).json({ error: "Trip id must be a positive integer." });
+  if (!validBody(input, ["senderId", "message"]) ||
+      !isPositiveInteger(input.senderId) || !isNonblankText(input.message)) {
+    return response.status(400).json({ error: "Supply a valid senderId and nonblank message." });
   }
-
-  createMessage({ tripId, senderId, message: message.trim(), createdAt: new Date().toISOString() })
+  const item = { tripId, senderId: input.senderId, message: input.message.trim() };
+  createMessage(item)
     .then(created => {
-      if (!created) return response.status(404).json({ error: "Trip not found or sender is not a trip member." });
+      if (created === null) return response.status(404).json({ error: "Sender not found in this trip." });
+      if (!created) return response.status(404).json({ error: "Trip not found." });
       response.status(201).json(created);
     })
     .catch(error => {
-      console.error("Could not create trip message:", error.message);
+      console.error("Could not create message:", error.message);
       response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-// Keep this fallback after the supported routes.
+// PATCH updates only editable message fields.
+app.patch("/trips/:tripId/messages/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  const id = Number(request.params.id);
+  const input = request.body;
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "IDs must be positive integers." });
+  }
+  if (!validBody(input, ["message"]) || !isNonblankText(input.message)) {
+    return response.status(400).json({ error: "Message must be nonblank text." });
+  }
+  const changes = { message: input.message.trim() };
+  updateMessage(tripId, id, changes)
+    .then(updated => {
+      if (!updated) return response.status(404).json({ error: "Message not found." });
+      response.status(200).json(updated);
+    })
+    .catch(error => {
+      console.error("Could not update message:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+// DELETE removes one message from its trip.
+app.delete("/trips/:tripId/messages/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  const id = Number(request.params.id);
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "IDs must be positive integers." });
+  }
+  deleteMessage(tripId, id)
+    .then(deleted => {
+      if (!deleted) return response.status(404).json({ error: "Message not found." });
+      response.status(204).end();
+    })
+    .catch(error => {
+      console.error("Could not delete message:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
 app.use((request, response) => {
-  // 404 means no route matched the HTTP method and URL path.
   response.status(404);
   response.json({ error: "Route not found." });
 });
 
-// Express uses four parameters to recognize an error-handling callback.
-// This handles invalid incoming JSON before a route can read request.body.
 app.use((error, request, response, next) => {
-  // A malformed JSON request body is invalid client input, not a database failure.
   if (error.status === 400) {
     response.status(400);
     response.json({ error: "Request body must contain valid JSON." });
-    // Stop so this request does not also receive the 500 response below.
     return;
   }
 
-  // Report other unexpected Express failures with 500 and a JSON error.
   console.error("Express request failed:", error.message);
   response.status(500);
   response.json({ error: "Internal Server Error" });
 });
 
-// connect() returns a Promise; start Express only after Atlas accepts the connection.
 client.connect()
   .then(() => {
-    // app.listen() starts accepting local HTTP requests on port 3000.
     app.listen(3000, "127.0.0.1", () => {
-      // This callback runs once the server is ready for requests.
       console.log("Trip Troop server running at http://127.0.0.1:3000");
     });
   })
   .catch((error) => {
-    // A connection failure reaches .catch(); do not start a server that cannot save.
-    // Report the error type without displaying the private connection string.
     console.error("server.mjs: Atlas connection failed (" + error.name + ").");
     process.exitCode = 1;
   });

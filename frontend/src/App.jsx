@@ -25,22 +25,16 @@ function TripList({ trips, selectedId, onSelect }) {
       <button className={selectedId === trip._id ? "trip active" : "trip"}
         aria-pressed={selectedId === trip._id} onClick={() => onSelect(trip._id)}>
         <strong>{trip.name}</strong><span>{trip.destination}</span>
-        <small>{displayDate(trip.startDate)} – {displayDate(trip.endDate)}</small>
+        <small>{formatDate(trip.startDate)} – {formatDate(trip.endDate)}</small>
       </button>
     </li>)}
   </ul>;
 }
 
-function PersonPlusIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="9" cy="8" r="3" /><path d="M3.5 20v-1.2a5.5 5.5 0 0 1 11 0V20M19 8v6m-3-3h6" />
-  </svg>;
-}
-
-function PencilIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m14 5 5 5M4 20l4.2-.9L19 8.3 15.7 5 4.9 15.8 4 20Z" />
-  </svg>;
+function formatDate(value) {
+  if (!value) return "";
+  const [year, month, day] = value.split("-");
+  return `${month}-${day}-${year}`;
 }
 
 function TripForm({ trip, onSave, onCancel, saving }) {
@@ -118,226 +112,15 @@ function MemberForm({ member, onSave, onDelete, onCancel, saving }) {
 
 function TripDetails({ trip, onEdit, onDelete, busy }) {
   return <>
-    <div className="trip-heading">
-      <div>
-        <div className="eyebrow">TRIP OVERVIEW</div>
-        <h1>{trip.name}</h1><p className="destination">{trip.destination}</p>
-      </div>
-      <div className="actions trip-actions"><button onClick={onEdit} disabled={busy}>Edit trip</button><button className="danger" onClick={onDelete} disabled={busy}>Delete trip</button></div>
-    </div>
-    <TripWorkspace trip={trip} />
-  </>;
-}
-
-function TripWorkspace({ trip }) {
-  const [activities, setActivities] = useState([]);
-  const [members, setMembers] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [currentMemberId, setCurrentMemberId] = useState("");
-  const [draft, setDraft] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
-  const [savingWorkspace, setSavingWorkspace] = useState(false);
-  const [activityEditor, setActivityEditor] = useState(null);
-  const [memberEditor, setMemberEditor] = useState(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    setActivities([]); setMembers([]); setMessages([]); setCurrentMemberId(""); setDraft("");
-    setActivityEditor(null); setMemberEditor(null); setError(""); setLoading(true);
-    Promise.all([
-      requestTrip(`/activities?tripId=${trip._id}`),
-      requestTrip(`/members?tripId=${trip._id}`),
-      requestTrip(`/messages?tripId=${trip._id}`)
-    ]).then(([tripActivities, tripMembers, tripMessages]) => {
-      if (!active) return;
-      setActivities(tripActivities);
-      setMembers(tripMembers);
-      setMessages(tripMessages);
-      setCurrentMemberId(current => tripMembers.some(member => String(member._id) === current)
-        ? current : String(tripMembers[0]?._id ?? ""));
-    }).catch(loadError => {
-      if (active) setError(loadError.message);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, [trip._id]);
-
-  async function sendMessage(event) {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text || !currentMemberId) return;
-    setSending(true); setError("");
-    try {
-      const created = await requestTrip("/messages", "POST", {
-        tripId: trip._id,
-        senderId: Number(currentMemberId),
-        message: text
-      });
-      setMessages(old => [...old, created]);
-      setDraft("");
-    } catch (sendError) {
-      setError(sendError.message);
-    } finally {
-      setSending(false);
-    }
-  }
-
-  async function saveActivity(values) {
-    setSavingWorkspace(true); setError("");
-    try {
-      const editing = Boolean(activityEditor?._id);
-      const activity = await requestTrip(
-        editing ? `/activities/${activityEditor._id}?tripId=${trip._id}` : "/activities",
-        editing ? "PATCH" : "POST",
-        editing ? values : { ...values, tripId: trip._id }
-      );
-      setActivities(old => editing
-        ? old.map(item => item._id === activity._id ? activity : item)
-        : [...old, activity]);
-      setActivityEditor(null);
-    } catch (saveError) {
-      setError(saveError.message);
-    } finally {
-      setSavingWorkspace(false);
-    }
-  }
-
-  async function removeActivity(activity) {
-    if (!window.confirm(`Delete ${activity.name}?`)) return;
-    setSavingWorkspace(true); setError("");
-    try {
-      await requestTrip(`/activities/${activity._id}?tripId=${trip._id}`, "DELETE");
-      setActivities(old => old.filter(item => item._id !== activity._id));
-      if (activityEditor?._id === activity._id) setActivityEditor(null);
-    } catch (deleteError) {
-      setError(deleteError.message);
-    } finally {
-      setSavingWorkspace(false);
-    }
-  }
-
-  async function saveMember(values) {
-    setSavingWorkspace(true); setError("");
-    try {
-      const editing = Boolean(memberEditor?._id);
-      const member = await requestTrip(
-        editing ? `/members/${memberEditor._id}?tripId=${trip._id}` : "/members",
-        editing ? "PATCH" : "POST",
-        editing ? values : { ...values, tripId: trip._id }
-      );
-      setMembers(old => editing
-        ? old.map(item => item._id === member._id ? member : item)
-        : [...old, member]);
-      if (!editing) setCurrentMemberId(current => current || String(member._id));
-      setMemberEditor(null);
-    } catch (saveError) {
-      setError(saveError.message);
-    } finally {
-      setSavingWorkspace(false);
-    }
-  }
-
-  async function removeMember(member) {
-    if (!window.confirm(`Remove ${member.name || "this member"} from the trip?`)) return;
-    setSavingWorkspace(true); setError("");
-    try {
-      await requestTrip(`/members/${member._id}?tripId=${trip._id}`, "DELETE");
-      const remaining = members.filter(item => item._id !== member._id);
-      setMembers(remaining);
-      setCurrentMemberId(current => current === String(member._id)
-        ? String(remaining[0]?._id ?? "") : current);
-      if (memberEditor?._id === member._id) setMemberEditor(null);
-    } catch (deleteError) {
-      setError(deleteError.message);
-    } finally {
-      setSavingWorkspace(false);
-    }
-  }
-
-  const sortedMessages = [...messages].sort((a, b) => {
-    const aTime = Date.parse(a.createdAt || a.timestamp || "");
-    const bTime = Date.parse(b.createdAt || b.timestamp || "");
-    if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) return aTime - bTime;
-    return Number(a._id) - Number(b._id);
-  });
-  const groupedActivities = activities.reduce((groups, activity) => {
-    const day = activity.date || "Date not set";
-    (groups[day] ||= []).push(activity);
-    return groups;
-  }, {});
-
-  return <>
-    {error && <p role="alert" className="notice error">{error}</p>}
-    <div className="overview-grid">
-      <div className="overview-card"><small>Travel dates</small><strong>{displayDate(trip.startDate)} – {displayDate(trip.endDate)}</strong></div>
-      <div className="overview-card"><small>Planned budget</small><strong>{money(trip.budget)}</strong></div>
-      <section className="overview-card members-card">
-        <div className="members-heading"><h2>Members <span>{members.length}</span></h2><button className="icon-button compact-button" aria-label="Add Member" title="Add Member" onClick={() => setMemberEditor({})} disabled={loading || savingWorkspace || memberEditor !== null}><PersonPlusIcon /></button></div>
-        {loading ? <p className="muted">Loading members…</p> : members.length
-          ? <ul>{members.map(member => <li key={member._id}>
-            <div className="member-info">{member.name || "Unnamed member"}{member.email && <small>{member.email}</small>}</div>
-            <div className="item-actions"><button className="secondary compact-button icon-button" aria-label="Edit Member" title="Edit Member" onClick={() => setMemberEditor(member)} disabled={savingWorkspace || memberEditor !== null}><PencilIcon /></button></div>
-          </li>)}</ul>
-          : <p className="muted">No members added yet.</p>}
-        {memberEditor !== null && <MemberForm key={memberEditor._id || "new"} member={memberEditor._id ? memberEditor : null} onSave={saveMember} onDelete={() => removeMember(memberEditor)} onCancel={() => setMemberEditor(null)} saving={savingWorkspace} />}
-      </section>
-    </div>
-    <h2 className="workspace-title">Trip chat & itinerary</h2>
-    <div className="trip-workspace">
-      <section className="chat-panel" aria-label="Trip messages">
-        <div className="panel-heading"><div><h2>Messages</h2><p>{trip.name}</p></div>
-          {members.length > 0 && <label className="sender-select">Sending as
-            <select value={currentMemberId} onChange={event => setCurrentMemberId(event.target.value)}>
-              {members.map(member => <option key={member._id} value={member._id}>{member.name || member.email || `Member ${member._id}`}</option>)}
-            </select>
-          </label>}
-        </div>
-        <div className="message-list" aria-live="polite">
-          {loading ? <p className="muted">Loading conversation…</p> : sortedMessages.length === 0
-            ? <p className="muted empty-chat">No messages yet. Start the conversation.</p>
-            : sortedMessages.map(item => {
-              const sender = members.find(member => member._id === item.senderId);
-              const ownMessage = String(item.senderId) === currentMemberId;
-              return <article className={ownMessage ? "message own-message" : "message"} key={item._id}>
-                <div className="message-meta"><strong>{ownMessage ? "You" : sender?.name || "Trip member"}</strong>
-                  {(item.createdAt || item.timestamp) && <time dateTime={item.createdAt || item.timestamp}>{new Date(item.createdAt || item.timestamp).toLocaleString()}</time>}
-                </div>
-                <p>{item.message}</p>
-              </article>;
-            })}
-        </div>
-        <form className="message-form" onSubmit={sendMessage}>
-          <input aria-label="Write a message" value={draft} onChange={event => setDraft(event.target.value)} placeholder="Message your trip…" disabled={!currentMemberId || sending} />
-          <button disabled={!currentMemberId || !draft.trim() || sending}>{sending ? "Sending…" : "Send"}</button>
-        </form>
-        {!loading && members.length === 0 && <p className="muted send-hint">Add a trip member before sending messages.</p>}
-      </section>
-      <aside className="itinerary-panel" aria-label="Trip itinerary">
-        <div className="panel-heading"><div><h2>Itinerary</h2><p>{activities.length} planned {activities.length === 1 ? "activity" : "activities"}</p></div><button className="compact-button" onClick={() => setActivityEditor({})} disabled={loading || savingWorkspace || activityEditor !== null}>Add activity</button></div>
-        {activityEditor !== null && <ActivityForm key={activityEditor._id || "new"} activity={activityEditor._id ? activityEditor : null} onSave={saveActivity} onDelete={() => removeActivity(activityEditor)} onCancel={() => setActivityEditor(null)} saving={savingWorkspace} />}
-        <div className="itinerary-list">
-          {loading ? <p className="muted">Loading itinerary…</p> : Object.keys(groupedActivities).length === 0
-            ? <p className="muted">No activities planned yet.</p>
-            : Object.entries(groupedActivities).sort(([a], [b]) => a.localeCompare(b)).map(([day, dayActivities]) =>
-              <section className="itinerary-day" key={day}>
-                <h3>{displayDate(day)}</h3>
-                {dayActivities.sort((a, b) => (a.time || "").localeCompare(b.time || "")).map(activity =>
-                  <article className="activity" key={activity._id}>
-                    <strong>{activity.name}</strong>
-                    {activity.time && <time>{activity.time}</time>}
-                    {activity.location && <p>{activity.location}</p>}
-                    {activity.description && <p className="activity-description">{activity.description}</p>}
-                    <div className="item-actions activity-actions"><button className="secondary compact-button icon-button" aria-label="Edit Activity" title="Edit Activity" onClick={() => setActivityEditor(activity)} disabled={savingWorkspace || activityEditor !== null}><PencilIcon /></button></div>
-                  </article>
-                )}
-              </section>
-            )}
-        </div>
-      </aside>
-    </div>
+    <div className="eyebrow">TRIP OVERVIEW</div>
+    <h1>{trip.name}</h1><p className="destination">{trip.destination}</p>
+    <div className="stats"><div><small>Travel dates</small>
+    <strong>{formatDate(trip.startDate)} – {formatDate(trip.endDate)}</strong></div><div>
+    <small>Planned budget</small>
+    <strong>{money(trip.budget)}</strong></div></div>
+    <div className="actions"><button onClick={onEdit} disabled={busy}>Edit trip</button><button className="danger" onClick={onDelete} disabled={busy}>Delete trip</button></div>
+    <h2 className="workspace-title">Trip workspace</h2>
+    <div className="workspace">{[ ["Itinerary", "Plan activities and organize your schedule."], ["Members", "Keep track of your travel group."], ["Messages", "Coordinate plans with your group."] ].map(([title, description]) => <article key={title}><h3>{title}</h3><p>{description}</p><small>Coming in the next development stage</small></article>)}</div>
   </>;
 }
 
