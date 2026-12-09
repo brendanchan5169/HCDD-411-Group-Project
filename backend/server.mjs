@@ -2,15 +2,10 @@
 import "dotenv/config";
 
 // Import Express to create the HTTP server and register its routes.
-import express, { request, response } from "express";
+import express from "express";
 
 // Import the official driver so this server can communicate with MongoDB.
-import { MongoClient, ObjectId } from "mongodb";
-// const uri = process.env.MONGODB_URI;
-
-// // Create one MongoDB client for this Express server to reuse.
-// const client = new MongoClient(uri);
-
+import { MongoClient } from "mongodb";
 const uri = process.env.MONGODB_URI;
 
 // Create one MongoDB client for this Express server to reuse.
@@ -20,7 +15,7 @@ const client = new MongoClient(uri);
 const database = client.db("hcdd411_triptroop");
 
 function isNonblankText(value) {
-  return typeof value === "string" && value.trimEnd() !== "";
+  return typeof value === "string" && value.trim() !== "";
 }
 
 function isPositiveInteger(value) {
@@ -37,7 +32,6 @@ async function reserveId(counterName) {
   };
 
   const field = counterFields[counterName];
-
   const counter = await database.collection("counters").findOneAndUpdate(
     { _id: counterName },
     { $inc: { [field]: 1 } },
@@ -55,9 +49,6 @@ async function reserveId(counterName) {
 const app = express();
 app.use(express.json());
 
-await client.connect();
-
-const PORT = process.env.PORT || 3001;
 
 // CRUD functions for trip
 async function createTrip(trip) {
@@ -67,33 +58,19 @@ async function createTrip(trip) {
   return trip;
 }
 
+// PATCH changes only the supplied fields, keeping the other fields intact.
 async function updateTrip(id, changes) {
   const trip = await database.collection("trips").findOne({ _id: id });
-  if (!trip) {
-    return undefined;
-  }
+  if (!trip) return undefined;
 
-  // Update editable fields
-  trip.name = changes.name;
-  trip.destination = changes.destination;
-  trip.startDate = changes.startDate;
-  trip.endDate = changes.endDate;
-  trip.budget = changes.budget;
+  const updatedTrip = { ...trip, ...changes };
+  const error = validateTrip(updatedTrip);
+  if (error) return { validationError: error };
 
-  await database.collection("trips").updateOne(
-    { _id: id },
-    {
-      $set: {
-        name: trip.name,
-        destination: trip.destination,
-        startDate: trip.startDate,
-        endDate: trip.endDate,
-        budget: trip.budget,
-      },
-    }
+  const result = await database.collection("trips").findOneAndUpdate(
+    { _id: id }, { $set: changes }, { returnDocument: "after" }
   );
-  console.log("Updated trip in Atlas:", trip._id);
-  return trip;
+  return result || undefined;
 }
 
 async function deleteTrip(id) {
@@ -317,122 +294,64 @@ app.get("/trips/:id", async (request, response) => {
     });
 });
 
-// POST one trip
+// Validate calendar dates and all editable trip fields.
+const tripFields = ["name", "destination", "startDate", "endDate", "budget"];
+function isDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function validateTrip(trip) {
+  if (!isNonblankText(trip.name)) return "Name must be nonblank text.";
+  if (!isNonblankText(trip.destination)) return "Destination must be nonblank text.";
+  if (!isDate(trip.startDate) || !isDate(trip.endDate)) return "Use valid dates (YYYY-MM-DD).";
+  if (trip.endDate < trip.startDate) return "End date cannot be before start date.";
+  if (!Number.isFinite(trip.budget) || trip.budget < 0) return "Budget must be a non-negative number.";
+  return null;
+}
+function validBody(input) {
+  return input && typeof input === "object" && !Array.isArray(input) &&
+    Object.keys(input).length > 0 && Object.keys(input).every(key => tripFields.includes(key));
+}
+
+// POST creates a trip and reserves its numeric ID.
 app.post("/trips", (request, response) => {
-  const input = request.body || {};
-
-  if (!isNonblankText(input.name)) {
-    response.status(400);
-    response.json({ error: "Name must be nonblank text." });
-    return;
-  }
-
-  if (!isNonblankText(input.destination)) {
-    response.status(400);
-    response.json({ error: "Destination must be nonblank text." });
-    return;
-  }
-
-  if (!isNonblankText(input.startDate)) {
-    response.status(400);
-    response.json({ error: "Start date must be nonblank text." });
-    return;
-  }
-
-  if (!isNonblankText(input.endDate)) {
-    response.status(400);
-    response.json({ error: "End date must be nonblank text." });
-    return;
-  }
-
-if (!Number.isInteger(changes.budget) || changes.budget < 0) {
-  response.status(400);
-    response.json({ error: "Budget must be non-negative integer." });
-    return;
-  }
-
-  const trip = {
-    name: input.name,
-    destination: input.destination,
-    startDate: input.startDate,
-    endDate: input.endDate,
-    budget: input.budget,
-  };
-
+  const input = request.body;
+  if (!validBody(input)) return response.status(400).json({ error: "Supply valid trip fields only." });
+  const error = validateTrip(input);
+  if (error) return response.status(400).json({ error });
+  const trip = { ...input, name: input.name.trim(), destination: input.destination.trim() };
   createTrip(trip)
-    .then((createdTrip) => {
-      response.status(201);
-      response.json(createdTrip);
-    })
-    .catch((error) => {
-      console.error("Could not create trip in Atlas:", error.message);
-      response.status(500);
-      response.json({ error: "Internal Server Error"} );
+    .then(createdTrip => response.status(201).json(createdTrip))
+    .catch(error => {
+      console.error("Could not create trip:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
     });
 });
 
-// PUT a trip
-app.put("/trips/:id", (request, response) => {
+// PATCH accepts one or more editable fields, not the entire record.
+app.patch("/trips/:id", (request, response) => {
   const id = Number(request.params.id);
-
-  if (!isPositiveInteger(id)) {
-    response.status(400);
-    response.json({ error: "Trip id must be a positive integer."});
-    return;
+  if (!isPositiveInteger(id)) return response.status(400).json({ error: "Trip id must be a positive integer." });
+  const changes = request.body;
+  if (!validBody(changes)) return response.status(400).json({ error: "Supply at least one editable trip field." });
+  for (const field of ["name", "destination"]) {
+    if (typeof changes[field] === "string") changes[field] = changes[field].trim();
   }
-
-  const changes = request.body || {};
-  
-  if (!isNonblankText(changes.name)) {
-    response.status(400);
-    response.json({ error: "Name must be nonblank text." });
-    return;
-  }
-
-  if (!isNonblankText(changes.destination)) {
-    response.status(400);
-    response.json({ error: "Destination must be nonblank text." });
-    return;
-  }
-
-  if (!isNonblankText(changes.startDate)) {
-    response.status(400);
-    response.json({ error: "Start date must be nonblank text." });
-    return;
-  }
-
-  if (!isNonblankText(changes.endDate)) {
-    response.status(400);
-    response.json({ error: "End date must be nonblank text." });
-    return;
-  }
-
-  if (!Number.isInteger(changes.budget) || changes.budget < 0) {
-    response.status(400);
-    response.json({ error: "Budget must be non-negative integer." });
-    return;
-  }
-
   updateTrip(id, changes)
-    .then((updatedTrip) => {
-      if (!updatedTrip) {
-        response.status(404);
-        response.json({ error: "Trip not found." });
-        return;
-      }
-
-      response.status(200);
-      response.json(updatedTrip);
+    .then(updatedTrip => {
+      if (!updatedTrip) return response.status(404).json({ error: "Trip not found." });
+      if (updatedTrip.validationError) return response.status(400).json({ error: updatedTrip.validationError });
+      response.status(200).json(updatedTrip);
     })
-    .catch((error) => {
-      console.log("Could not update trip in Atlas:", error.message);
-      response.status(500);
-      response.json({ error: "Internal Server Error" });
+    .catch(error => {
+      console.error("Could not update trip:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
     });
-})
+});
 
 app.delete("/trips/:id", (request, response) => {
-  const id = Number(request.params.id);  
+  const id = Number(request.params.id);
   
   if (!isPositiveInteger(id)) {
     response.status(400);
@@ -546,7 +465,7 @@ client.connect()
     // app.listen() starts accepting local HTTP requests on port 3000.
     app.listen(3000, "127.0.0.1", () => {
       // This callback runs once the server is ready for requests.
-      console.log("Product and review server running at http://127.0.0.1:3000");
+      console.log("Trip Troop server running at http://127.0.0.1:3000");
     });
   })
   .catch((error) => {
