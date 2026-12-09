@@ -29,14 +29,14 @@ function isPositiveInteger(value) {
 
 // Stores next unused ID
 async function reserveId(counterName) {
-  const field = counterFields[counterName];
-
   const counterFields = {
     trips: "nextTripId",
     activities: "nextActivityId",
     members: "nextMemberId",
-    message: "nextMessageId",
+    messages: "nextMessageId",
   };
+
+  const field = counterFields[counterName];
 
   const counter = await database.collection("counters").findOneAndUpdate(
     { _id: counterName },
@@ -80,7 +80,7 @@ async function updateTrip(id, changes) {
   trip.endDate = changes.endDate;
   trip.budget = changes.budget;
 
-  await database.collection.apply("trips").updateOne(
+  await database.collection("trips").updateOne(
     { _id: id },
     {
       $set: {
@@ -123,7 +123,7 @@ async function createActivity (activity) {
     return undefined;
   }
 
-  activity._id = await reserveId("acitivities");
+  activity._id = await reserveId("activities");
   await database.collection("activities").insertOne(activity);
   console.log("Created activity in Atlas:", activity._id);
   return activity;
@@ -291,7 +291,7 @@ app.get("/trips", (request, response) => {
 
 // GET one trip
 app.get("/trips/:id", async (request, response) => {
-    const id = request.params.id;
+    const id = Number(request.params.id);
 
     if (!isPositiveInteger(id)) {
       response.status(400)
@@ -318,7 +318,7 @@ app.get("/trips/:id", async (request, response) => {
 });
 
 // POST one trip
-app.post("trips", (request, response) => {
+app.post("/trips", (request, response) => {
   const input = request.body || {};
 
   if (!isNonblankText(input.name)) {
@@ -345,8 +345,8 @@ app.post("trips", (request, response) => {
     return;
   }
 
-  if (!Number.isInteger(input.budget) || input.budget < 0) {
-    response.status(400);
+if (!Number.isInteger(changes.budget) || changes.budget < 0) {
+  response.status(400);
     response.json({ error: "Budget must be non-negative integer." });
     return;
   }
@@ -373,7 +373,7 @@ app.post("trips", (request, response) => {
 
 // PUT a trip
 app.put("/trips/:id", (request, response) => {
-  const id = request.params.id;
+  const id = Number(request.params.id);
 
   if (!isPositiveInteger(id)) {
     response.status(400);
@@ -407,7 +407,7 @@ app.put("/trips/:id", (request, response) => {
     return;
   }
 
-  if (!Number.isInteger(input.budget) || input.budget < 0) {
+  if (!Number.isInteger(changes.budget) || changes.budget < 0) {
     response.status(400);
     response.json({ error: "Budget must be non-negative integer." });
     return;
@@ -432,7 +432,7 @@ app.put("/trips/:id", (request, response) => {
 })
 
 app.delete("/trips/:id", (request, response) => {
-  const id = request.params.id;
+  const id = Number(request.params.id);  
   
   if (!isPositiveInteger(id)) {
     response.status(400);
