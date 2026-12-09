@@ -106,46 +106,30 @@ async function createActivity (activity) {
   return activity;
 }
 
-async function updateActivity(id, changes) {
+async function updateActivity(id, tripId, changes) {
   const activity = await database.collection("activities").findOne(
-    { _id: id }
+    { _id: id, tripId }
   );
 
   if (!activity) {
     return undefined;
   }
 
-  // Update editable fields
-  activity.name = changes.name;
-  activity.date = changes.date;
-  activity.time = changes.time;
-  activity.location = changes.location;
-
-  await database.collection("activities").updateOne(
-    { _id: id },
-    {
-      $set: {
-        name: activity.name,
-        date: activity.date,
-        time: activity.time,
-        location: activity.location,
-      },
-    }
-  );
+  await database.collection("activities").updateOne({ _id: id, tripId }, { $set: changes });
   console.log("Updated activity in Atlas:", activity._id);
-  return activity;
+  return { ...activity, ...changes };
 }
 
-async function deleteActivity(id) {
+async function deleteActivity(id, tripId) {
   const activity = await database.collection("activities").findOne(
-    { _id: id }
+    { _id: id, tripId }
   );
 
   if (!activity) {
     return undefined;
   }
 
-  await database.collection("activities").deleteOne({ _id: id });
+  await database.collection("activities").deleteOne({ _id: id, tripId });
   console.log("Deleted activity from Atlas:", activity._id);
   return activity;
 }
@@ -166,33 +150,29 @@ async function createMember(member) {
   return member;
 }
 
-async function updateMember(id, changes) {
-  const member = await database.collection("members").findOne({ _id: id });
+async function updateMember(id, tripId, changes) {
+  const member = await database.collection("members").findOne({ _id: id, tripId });
 
   if (!member) {
     return undefined;
   }
-
-  // Update editable fields
-  member.name = changes.name;
-  member.email = changes.email;
 
   await database.collection("members").updateOne(
-    { _id: id },
-    { $set: { name: member.name, email: member.email } }
+    { _id: id, tripId },
+    { $set: changes }
   );
   console.log("Updated member in Atals:", member._id);
-  return member;
+  return { ...member, ...changes };
 }
 
-async function deleteMember(id) {
-  const member = await database.collection("members").findOne({ _id: id });
+async function deleteMember(id, tripId) {
+  const member = await database.collection("members").findOne({ _id: id, tripId });
 
   if (!member) {
     return undefined;
   }
 
-  await database.collection("members").deleteOne({ _id: id });
+  await database.collection("members").deleteOne({ _id: id, tripId });
   console.log("Deleted member from Atlas:", member._id);
   return member;
 }
@@ -432,6 +412,207 @@ app.get("/activities/:id", (request, response) => {
       console.error("Could not read activity in Atlas:", error.message);
       response.status(500);
       response.json({ error: "Internal Server Error" });
+    });
+});
+
+app.post("/activities", (request, response) => {
+  const input = request.body;
+  const fields = ["tripId", "name", "date", "time", "location", "description"];
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => !fields.includes(key)) ||
+      !isPositiveInteger(input.tripId) || !isNonblankText(input.name) || !isDate(input.date) ||
+      ["time", "location", "description"].some(key => input[key] !== undefined && typeof input[key] !== "string")) {
+    return response.status(400).json({ error: "Supply a tripId, name, valid date, and optional activity details." });
+  }
+
+  const activity = {
+    tripId: input.tripId,
+    name: input.name.trim(),
+    date: input.date,
+    time: (input.time || "").trim(),
+    location: (input.location || "").trim(),
+    description: (input.description || "").trim()
+  };
+  createActivity(activity)
+    .then(created => {
+      if (!created) return response.status(404).json({ error: "Trip not found." });
+      response.status(201).json(created);
+    })
+    .catch(error => {
+      console.error("Could not create activity:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.patch("/activities/:id", (request, response) => {
+  const id = Number(request.params.id);
+  const tripId = Number(request.query.tripId);
+  const changes = request.body;
+  const fields = ["name", "date", "time", "location", "description"];
+  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Activity id and tripId must be positive integers." });
+  }
+  if (!changes || typeof changes !== "object" || Array.isArray(changes) ||
+      Object.keys(changes).length === 0 || Object.keys(changes).some(key => !fields.includes(key)) ||
+      (changes.name !== undefined && !isNonblankText(changes.name)) ||
+      (changes.date !== undefined && !isDate(changes.date)) ||
+      ["time", "location", "description"].some(key => changes[key] !== undefined && typeof changes[key] !== "string")) {
+    return response.status(400).json({ error: "Supply valid activity fields only." });
+  }
+  for (const field of fields) {
+    if (typeof changes[field] === "string") changes[field] = changes[field].trim();
+  }
+
+  updateActivity(id, tripId, changes)
+    .then(updated => {
+      if (!updated) return response.status(404).json({ error: "Activity not found for this trip." });
+      response.status(200).json(updated);
+    })
+    .catch(error => {
+      console.error("Could not update activity:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.delete("/activities/:id", (request, response) => {
+  const id = Number(request.params.id);
+  const tripId = Number(request.query.tripId);
+  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Activity id and tripId must be positive integers." });
+  }
+
+  deleteActivity(id, tripId)
+    .then(deleted => {
+      if (!deleted) return response.status(404).json({ error: "Activity not found for this trip." });
+      response.status(204).end();
+    })
+    .catch(error => {
+      console.error("Could not delete activity:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.get("/members", (request, response) => {
+  const tripId = Number(request.query.tripId);
+  if (!isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "tripId must be a positive integer." });
+  }
+
+  database.collection("members")
+    .find({ tripId })
+    .sort({ name: 1, _id: 1 })
+    .toArray()
+    .then(members => response.status(200).json(members))
+    .catch(error => {
+      console.error("Could not read trip members in Atlas:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.post("/members", (request, response) => {
+  const input = request.body;
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => !["tripId", "name", "email"].includes(key)) ||
+      !isPositiveInteger(input.tripId) || !isNonblankText(input.name) ||
+      (input.email !== undefined && typeof input.email !== "string")) {
+    return response.status(400).json({ error: "Supply a tripId, nonblank name, and optional email." });
+  }
+
+  createMember({
+    tripId: input.tripId,
+    name: input.name.trim(),
+    email: (input.email || "").trim()
+  })
+    .then(created => {
+      if (!created) return response.status(404).json({ error: "Trip not found." });
+      response.status(201).json(created);
+    })
+    .catch(error => {
+      console.error("Could not create trip member:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.patch("/members/:id", (request, response) => {
+  const id = Number(request.params.id);
+  const tripId = Number(request.query.tripId);
+  const changes = request.body;
+  const fields = ["name", "email"];
+  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Member id and tripId must be positive integers." });
+  }
+  if (!changes || typeof changes !== "object" || Array.isArray(changes) ||
+      Object.keys(changes).length === 0 || Object.keys(changes).some(key => !fields.includes(key)) ||
+      (changes.name !== undefined && !isNonblankText(changes.name)) ||
+      (changes.email !== undefined && typeof changes.email !== "string")) {
+    return response.status(400).json({ error: "Supply valid member fields only." });
+  }
+  for (const field of fields) {
+    if (typeof changes[field] === "string") changes[field] = changes[field].trim();
+  }
+
+  updateMember(id, tripId, changes)
+    .then(updated => {
+      if (!updated) return response.status(404).json({ error: "Member not found for this trip." });
+      response.status(200).json(updated);
+    })
+    .catch(error => {
+      console.error("Could not update trip member:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.delete("/members/:id", (request, response) => {
+  const id = Number(request.params.id);
+  const tripId = Number(request.query.tripId);
+  if (!isPositiveInteger(id) || !isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Member id and tripId must be positive integers." });
+  }
+
+  deleteMember(id, tripId)
+    .then(deleted => {
+      if (!deleted) return response.status(404).json({ error: "Member not found for this trip." });
+      response.status(204).end();
+    })
+    .catch(error => {
+      console.error("Could not delete trip member:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.get("/messages", (request, response) => {
+  const tripId = Number(request.query.tripId);
+  if (!isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "tripId must be a positive integer." });
+  }
+
+  database.collection("messages")
+    .find({ tripId })
+    .sort({ createdAt: 1, _id: 1 })
+    .toArray()
+    .then(messages => response.status(200).json(messages))
+    .catch(error => {
+      console.error("Could not read trip messages in Atlas:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+app.post("/messages", (request, response) => {
+  const { tripId, senderId, message } = request.body || {};
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(senderId) ||
+      typeof message !== "string" || message.trim() === "" ||
+      Object.keys(request.body || {}).some(key => !["tripId", "senderId", "message"].includes(key))) {
+    return response.status(400).json({ error: "Supply a tripId, senderId, and nonblank message only." });
+  }
+
+  createMessage({ tripId, senderId, message: message.trim(), createdAt: new Date().toISOString() })
+    .then(created => {
+      if (!created) return response.status(404).json({ error: "Trip not found or sender is not a trip member." });
+      response.status(201).json(created);
+    })
+    .catch(error => {
+      console.error("Could not create trip message:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
     });
 });
 

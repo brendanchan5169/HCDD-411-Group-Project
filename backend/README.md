@@ -23,4 +23,8 @@ Example response: `{"_id":2,"name":"New York Weekend","destination":"New York Ci
 
 PATCH example: `{"budget":650.50}`. The response is the same full trip object with the updated budget; other fields are retained. GET one returns the same object shape and GET all returns an array of such objects. DELETE returns no body. Invalid input returns 400, missing records return 404, unexpected database errors return 500, with a JSON `error` field.
 
-The two existing GET activity routes (`/activities` with optional `tripId` query and `/activities/:id`) remain available. Activity, member and message mutation helpers are retained for later implementation; their remaining HTTP routes are not yet implemented.
+Activity routes support `GET /activities?tripId=<id>`, `GET /activities/:id`, `POST /activities`, `PATCH /activities/:id?tripId=<id>`, and `DELETE /activities/:id?tripId=<id>`. Activity records support `name`, `date`, `time`, `location`, and `description`; updates/deletes are scoped to the supplied trip.
+
+Members are available through `GET /members?tripId=<id>`. Use `POST /members` with `{"tripId":1,"name":"Alex","email":"alex@example.com"}`, `PATCH /members/:id?tripId=<id>` with `{"name":"Alex","email":"alex@example.com"}`, or `DELETE /members/:id?tripId=<id>`. Member updates/deletes are scoped to the supplied trip.
+
+Trip workspace messages are available through `GET /messages?tripId=<id>`. Send a message with `POST /messages` and JSON `{"tripId":1,"senderId":1,"message":"Meet at the hotel lobby"}`. The sender must be a member of that trip; successful responses include the saved message and its `createdAt` timestamp.

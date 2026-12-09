@@ -1,8 +1,15 @@
 // Run only against a development server/database. A fresh test record is used.
 import assert from "node:assert/strict";
 const base = "http://127.0.0.1:3000/trips";
+const api = "http://127.0.0.1:3000";
 async function request(path, method, body, expected) {
   const response = await fetch(base + path, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+  const text = await response.text();
+  assert.equal(response.status, expected, text);
+  return text ? JSON.parse(text) : null;
+}
+async function requestResource(path, method, body, expected) {
+  const response = await fetch(api + path, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
   const text = await response.text();
   assert.equal(response.status, expected, text);
   return text ? JSON.parse(text) : null;
@@ -21,10 +28,33 @@ try {
   await request(`/${id}`, "PATCH", { endDate: "2027-03-01" }, 400);
   await request(`/${id}`, "PATCH", { _id: 999 }, 400);
   await request(`/${id}`, "PATCH", {}, 400);
+
+  const activity = await requestResource("/activities", "POST", {
+    tripId: id, name: "Test activity", date: "2027-03-13", time: "10:30",
+    location: "Test location", description: "Test description"
+  }, 201);
+  assert.deepEqual((await requestResource(`/activities?tripId=${id}`, "GET", null, 200))[0], activity);
+  const updatedActivity = await requestResource(`/activities/${activity._id}?tripId=${id}`, "PATCH",
+    { name: "Updated activity", description: "Updated description" }, 200);
+  assert.equal(updatedActivity.name, "Updated activity");
+  assert.equal(updatedActivity.description, "Updated description");
+  await requestResource(`/activities/${activity._id}?tripId=${id}`, "DELETE", null, 204);
+  assert.deepEqual(await requestResource(`/activities?tripId=${id}`, "GET", null, 200), []);
+
+  const member = await requestResource("/members", "POST",
+    { tripId: id, name: "Test member", email: "test@example.com" }, 201);
+  assert.deepEqual(await requestResource(`/members?tripId=${id}`, "GET", null, 200), [member]);
+  const updatedMember = await requestResource(`/members/${member._id}?tripId=${id}`, "PATCH",
+    { name: "Updated member", email: "updated@example.com" }, 200);
+  assert.equal(updatedMember.name, "Updated member");
+  assert.equal(updatedMember.email, "updated@example.com");
+  await requestResource(`/members/${member._id}?tripId=${id}`, "DELETE", null, 204);
+  assert.deepEqual(await requestResource(`/members?tripId=${id}`, "GET", null, 200), []);
+
   await request(`/${id}`, "DELETE", null, 204);
   await request(`/${id}`, "GET", null, 404);
   id = undefined;
-  console.log("Trip CRUD test passed.");
+  console.log("Trip, activity, and member CRUD tests passed.");
 } finally {
   if (id !== undefined) {
     try { await fetch(`${base}/${id}`, { method: "DELETE" }); }
