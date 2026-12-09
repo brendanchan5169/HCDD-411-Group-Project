@@ -80,7 +80,7 @@ async function deleteTrip(id) {
     return undefined;
   }
 
-  // Removes trips and any activities, members, and messages associtated with that ID
+  // Removes trips and any activities, members, and messages associated with that ID
   await database.collection("trips").deleteOne({ _id: id });
   await database.collection("activities").deleteMany({ tripId: id });
   await database.collection("members").deleteMany({ tripId: id });
@@ -106,46 +106,31 @@ async function createActivity (activity) {
   return activity;
 }
 
-async function updateActivity(id, changes) {
-  const activity = await database.collection("activities").findOne(
-    { _id: id }
+// PATCH changes only the supplied activity fields within the selected trip.
+async function updateActivity(tripId, id, changes) {
+  const activity = await database.collection("activities").findOneAndUpdate(
+    { _id: id, tripId: tripId },
+    { $set: changes },
+    { returnDocument: "after" }
   );
 
   if (!activity) {
     return undefined;
   }
 
-  // Update editable fields
-  activity.name = changes.name;
-  activity.date = changes.date;
-  activity.time = changes.time;
-  activity.location = changes.location;
-
-  await database.collection("activities").updateOne(
-    { _id: id },
-    {
-      $set: {
-        name: activity.name,
-        date: activity.date,
-        time: activity.time,
-        location: activity.location,
-      },
-    }
-  );
   console.log("Updated activity in Atlas:", activity._id);
   return activity;
 }
 
-async function deleteActivity(id) {
-  const activity = await database.collection("activities").findOne(
-    { _id: id }
+async function deleteActivity(tripId, id) {
+  const activity = await database.collection("activities").findOneAndDelete(
+    { _id: id, tripId: tripId }
   );
 
   if (!activity) {
     return undefined;
   }
 
-  await database.collection("activities").deleteOne({ _id: id });
   console.log("Deleted activity from Atlas:", activity._id);
   return activity;
 }
@@ -181,7 +166,7 @@ async function updateMember(id, changes) {
     { _id: id },
     { $set: { name: member.name, email: member.email } }
   );
-  console.log("Updated member in Atals:", member._id);
+  console.log("Updated member in MongoDB:", member._id);
   return member;
 }
 
@@ -216,7 +201,7 @@ async function createMessage(message) {
 
   message._id = await reserveId("messages");
   await database.collection("messages").insertOne(message);
-  console.log("Created messsage in Atlas:", message._id);
+  console.log("Created message in Atlas:", message._id);
   return message;
 }
 
@@ -309,9 +294,9 @@ function validateTrip(trip) {
   if (!Number.isFinite(trip.budget) || trip.budget < 0) return "Budget must be a non-negative number.";
   return null;
 }
-function validBody(input) {
+function validBody(input, fields = tripFields) {
   return input && typeof input === "object" && !Array.isArray(input) &&
-    Object.keys(input).length > 0 && Object.keys(input).every(key => tripFields.includes(key));
+    Object.keys(input).length > 0 && Object.keys(input).every(key => fields.includes(key));
 }
 
 // POST creates a trip and reserves its numeric ID.
@@ -395,6 +380,7 @@ app.get("/activities", (request, response) => {
 
   database.collection("activities")
     .find(filter)
+    .sort({ date: 1, _id: 1 })
     .toArray()
     .then((activities) => {
       response.status(200);
@@ -435,42 +421,168 @@ app.get("/activities/:id", (request, response) => {
     });
 });
 
-// Keep this fallback after the supported routes.
+// Validate activity fields using the existing shared validation helpers.
+const activityFields = ["name", "date", "time", "location"];
+
+function validateActivity(input, partial = false) {
+  if (!validBody(input, activityFields)) {
+    return "Supply valid activity fields only.";
+  }
+
+  for (const field of ["name", "time", "location"]) {
+    if ((!partial || Object.hasOwn(input, field)) && !isNonblankText(input[field])) {
+      return field + " must be nonblank text.";
+    }
+  }
+
+  if ((!partial || Object.hasOwn(input, "date")) && !isDate(input.date)) {
+    return "Use a valid activity date (YYYY-MM-DD).";
+  }
+
+  return null;
+}
+
+// GET the itinerary of one trip.
+app.get("/trips/:tripId/activities", (request, response) => {
+  const tripId = Number(request.params.tripId);
+
+  if (!isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Trip id must be a positive integer." });
+  }
+
+  database.collection("trips").findOne({ _id: tripId })
+    .then((trip) => {
+      if (!trip) return null;
+
+      return database.collection("activities")
+        .find({ tripId: tripId })
+        .sort({ date: 1, _id: 1 })
+        .toArray();
+    })
+    .then((activities) => {
+      if (activities === null) {
+        return response.status(404).json({ error: "Trip not found." });
+      }
+      response.status(200).json(activities);
+    })
+    .catch((error) => {
+      console.error("Could not read itinerary:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+// POST creates an activity for an existing trip.
+app.post("/trips/:tripId/activities", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  const input = request.body;
+
+  if (!isPositiveInteger(tripId)) {
+    return response.status(400).json({ error: "Trip id must be a positive integer." });
+  }
+
+  const error = validateActivity(input);
+  if (error) return response.status(400).json({ error });
+
+  const activity = {
+    tripId: tripId,
+    name: input.name.trim(),
+    date: input.date,
+    time: input.time.trim(),
+    location: input.location.trim()
+  };
+
+  createActivity(activity)
+    .then((createdActivity) => {
+      if (!createdActivity) {
+        return response.status(404).json({ error: "Trip not found." });
+      }
+      response.status(201).json(createdActivity);
+    })
+    .catch((error) => {
+      console.error("Could not create activity:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+// PATCH updates only the supplied editable fields of an activity.
+app.patch("/trips/:tripId/activities/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  const id = Number(request.params.id);
+  const input = request.body;
+
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "Trip and activity IDs must be positive integers." });
+  }
+
+  const error = validateActivity(input, true);
+  if (error) return response.status(400).json({ error });
+
+  const changes = {};
+  for (const field of activityFields) {
+    if (Object.hasOwn(input, field)) {
+      changes[field] = input[field].trim();
+    }
+  }
+
+  updateActivity(tripId, id, changes)
+    .then((updatedActivity) => {
+      if (!updatedActivity) {
+        return response.status(404).json({ error: "Activity not found." });
+      }
+      response.status(200).json(updatedActivity);
+    })
+    .catch((error) => {
+      console.error("Could not update activity:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
+// DELETE removes one activity from its trip.
+app.delete("/trips/:tripId/activities/:id", (request, response) => {
+  const tripId = Number(request.params.tripId);
+  const id = Number(request.params.id);
+
+  if (!isPositiveInteger(tripId) || !isPositiveInteger(id)) {
+    return response.status(400).json({ error: "Trip and activity IDs must be positive integers." });
+  }
+
+  deleteActivity(tripId, id)
+    .then((deletedActivity) => {
+      if (!deletedActivity) {
+        return response.status(404).json({ error: "Activity not found." });
+      }
+      response.status(204).end();
+    })
+    .catch((error) => {
+      console.error("Could not delete activity:", error.message);
+      response.status(500).json({ error: "Internal Server Error" });
+    });
+});
+
 app.use((request, response) => {
-  // 404 means no route matched the HTTP method and URL path.
   response.status(404);
   response.json({ error: "Route not found." });
 });
 
-// Express uses four parameters to recognize an error-handling callback.
-// This handles invalid incoming JSON before a route can read request.body.
 app.use((error, request, response, next) => {
-  // A malformed JSON request body is invalid client input, not a database failure.
   if (error.status === 400) {
     response.status(400);
     response.json({ error: "Request body must contain valid JSON." });
-    // Stop so this request does not also receive the 500 response below.
     return;
   }
 
-  // Report other unexpected Express failures with 500 and a JSON error.
   console.error("Express request failed:", error.message);
   response.status(500);
   response.json({ error: "Internal Server Error" });
 });
 
-// connect() returns a Promise; start Express only after Atlas accepts the connection.
 client.connect()
   .then(() => {
-    // app.listen() starts accepting local HTTP requests on port 3000.
     app.listen(3000, "127.0.0.1", () => {
-      // This callback runs once the server is ready for requests.
       console.log("Trip Troop server running at http://127.0.0.1:3000");
     });
   })
   .catch((error) => {
-    // A connection failure reaches .catch(); do not start a server that cannot save.
-    // Report the error type without displaying the private connection string.
     console.error("server.mjs: Atlas connection failed (" + error.name + ").");
     process.exitCode = 1;
   });
