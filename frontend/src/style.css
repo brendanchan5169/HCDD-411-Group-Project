@@ -24,6 +24,19 @@ button:focus-visible,input:focus-visible { outline: 3px solid #cb8728; outline-o
 .stats > div,.workspace article { padding: 1rem; background: #f4f8f6; border: 1px solid #dce7e2; border-radius: 9px; }
 .stats small,.stats strong { display: block; } .stats small { color: #526c67; } .stats strong { margin-top: .4rem; overflow-wrap: anywhere; }
 .workspace-title { margin-top: 2.5rem; } .workspace { grid-template-columns: repeat(3,minmax(0,1fr)); } .workspace p,.workspace small { color: #526c67; font-size: .85rem; }
+.trip-workspace { margin-top: 2rem; }
+.workspace-tabs, .workspace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.workspace-tabs button, .workspace-actions button { border: 1px solid #b5cbc4; border-radius: 7px; padding: .55rem .8rem; background: white; color: #173d40; cursor: pointer; font: inherit; }
+.workspace-tabs button[aria-pressed="true"], .workspace-actions button[type="submit"] { background: #22695e; color: white; }
+.workspace-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.workspace-actions h3 { margin-right: auto; }
+.workspace-section { margin-top: 1rem; }
+.workspace-list { display: grid; gap: .75rem; }
+.workspace-item, .workspace-form { background: #f3f7f5; border: 1px solid #d3ded9; border-radius: 8px; padding: 1rem; overflow-wrap: anywhere; }
+.workspace-item .workspace-actions { margin-top: .75rem; }
+.workspace-form { display: grid; gap: .75rem; margin-bottom: 1rem; }
+.workspace-form label { display: grid; gap: .3rem; }
+.workspace-form input, .workspace-form select, .workspace-form textarea { box-sizing: border-box; width: 100%; font: inherit; padding: .6rem; border: 1px solid #b5cbc4; border-radius: 5px; background: white; color: #173d40; }
 .trip-form { max-width: 620px; display: grid; gap: 1rem; } .trip-form h2 { margin: 0; } .trip-form label { display: grid; gap: .35rem; font-weight: 600; } input { width: 100%; min-width: 0; padding: .7rem; border: 1px solid #b9cbc5; border-radius: 6px; color: #183a3d; } .fields { margin: 0; }
 .notice { padding: .8rem; border-radius: 6px; background: #e0f0e8; } .error { background: #fff0f0; color: #a22f37; } .empty { padding: 2rem 0; }
 @media(max-width: 760px) { .dashboard { grid-template-columns: 1fr; margin: 1rem auto; } .workspace,.stats,.fields { grid-template-columns: 1fr; } .brand span { display: block; margin-left: 0; } }

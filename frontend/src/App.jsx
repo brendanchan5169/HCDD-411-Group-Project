@@ -21,10 +21,16 @@ function TripList({ trips, selectedId, onSelect }) {
       <button className={selectedId === trip._id ? "trip active" : "trip"}
         aria-pressed={selectedId === trip._id} onClick={() => onSelect(trip._id)}>
         <strong>{trip.name}</strong><span>{trip.destination}</span>
-        <small>{trip.startDate} – {trip.endDate}</small>
+        <small>{formatDate(trip.startDate)} – {formatDate(trip.endDate)}</small>
       </button>
     </li>)}
   </ul>;
+}
+
+function formatDate(value) {
+  if (!value) return "";
+  const [year, month, day] = value.split("-");
+  return `${month}-${day}-${year}`;
 }
 
 function TripForm({ trip, onSave, onCancel, saving }) {
@@ -57,7 +63,10 @@ function TripDetails({ trip, onEdit, onDelete, busy }) {
   return <>
     <div className="eyebrow">TRIP OVERVIEW</div>
     <h1>{trip.name}</h1><p className="destination">{trip.destination}</p>
-    <div className="stats"><div><small>Travel dates</small><strong>{trip.startDate} – {trip.endDate}</strong></div><div><small>Planned budget</small><strong>{money(trip.budget)}</strong></div></div>
+    <div className="stats"><div><small>Travel dates</small>
+    <strong>{formatDate(trip.startDate)} – {formatDate(trip.endDate)}</strong></div><div>
+    <small>Planned budget</small>
+    <strong>{money(trip.budget)}</strong></div></div>
     <div className="actions"><button onClick={onEdit} disabled={busy}>Edit trip</button><button className="danger" onClick={onDelete} disabled={busy}>Delete trip</button></div>
     <h2 className="workspace-title">Trip workspace</h2>
     <div className="workspace">{[ ["Itinerary", "Plan activities and organize your schedule."], ["Members", "Keep track of your travel group."], ["Messages", "Coordinate plans with your group."] ].map(([title, description]) => <article key={title}><h3>{title}</h3><p>{description}</p><small>Coming in the next development stage</small></article>)}</div>
