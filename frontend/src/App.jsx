@@ -92,7 +92,7 @@ function TripDetails({ trip, onEdit, onDelete, busy }) {
           <button className="danger" onClick={onDelete} disabled={busy}><Icon name="trash" /> Delete</button>
         </div>
       </div>
-      <p className="destination"><Icon name="map" /> {trip.destination}</p>
+      <p className="destination"><Icon name="location" /> {trip.destination}</p>
       <div className="stats">
         <InfoCard icon="calendar" label="Travel dates" value={formatRange(trip.startDate, trip.endDate)} />
         <InfoCard icon="wallet" label="Planned budget" value={money(trip.budget)} />

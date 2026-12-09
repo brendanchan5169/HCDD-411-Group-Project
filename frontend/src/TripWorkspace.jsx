@@ -66,7 +66,7 @@ export default function TripWorkspace({ tripId, formatDate, Icon }) {
     return () => { active = false; };
   }, [tripId, memberRevision]);
   const cards = [
-    { key: "activities", icon: "map", title: "Itinerary", text: "Shape your days and keep every plan in one place.", action: "Build itinerary" },
+    { key: "activities", icon: "itinerary", title: "Itinerary", text: "Shape your days and keep every plan in one place.", action: "Build itinerary" },
     { key: "messages", icon: "message", title: "Messages", text: "Keep conversations connected to the trip.", action: "Open messages" }
   ];
     return <section className="trip-workspace">
