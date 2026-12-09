@@ -1,11 +1,12 @@
 {
-  "name": "hcdd411-mongodb-triptroop-reference",
+  "name": "triptroop-backend",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-  "dev": "node --watch server.mjs",
-  "check": "node check-connection.mjs"
+    "dev": "node --watch server.mjs",
+    "check": "node check-connection.mjs",
+    "test:trips": "node test-trips.mjs"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
@@ -15,8 +16,7 @@
   "devDependencies": {
     "nodemon": "^3.1.11"
   },
-  "description": "MongoDB continuation of the L04 product and review Express project.",
-  "main": "index.js",
+  "description": "Trip Troop Express and MongoDB API",
   "keywords": [],
   "author": "",
   "license": "ISC",
