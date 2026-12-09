@@ -77,3 +77,30 @@ The `.env` file contains private database credentials and is excluded from versi
 ## Application Features
 
 Use the dashboard to create, view, edit and delete trips. Open a trip workspace to manage itinerary activities, group members and messages. The planned budget is part of the trip record. See backend/API-EXAMPLES.md for the API documentation checklist and examples; verify against the actual server before submitting.
+
+## Current Implementation
+
+Trip Troop implements all four core CRUD operations (Create, Read, Update, and Delete) for trips, itinerary activities, group members, and group messages.
+
+### Implemented Features
+
+- Create, view, edit, and delete trips.
+- Manage trip destinations, travel dates, and planned budgets.
+- Automatically calculate trip duration.
+- Create, view, edit, and delete itinerary activities.
+- Add, view, edit, and remove group members.
+- Send, view, edit, and delete group messages.
+- Automatically associate messages with trip members and generate timestamps.
+- Store application data persistently in MongoDB Atlas.
+- Automatically assign unique numeric IDs using the counters collection.
+- Remove associated activities, members, and messages when a trip is deleted.
+- Provide a responsive React dashboard with reusable components and SVG icons.
+
+### Testing
+
+With the backend running, navigate to the backend directory and execute:
+
+```bash
+node test-trips.mjs
+node test-workspace.mjs
+```
